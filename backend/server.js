@@ -54,6 +54,19 @@ const json = (res,status,obj,headers={}) => {
   res.end(JSON.stringify(obj));
 };
 const fail=(status,message)=>Object.assign(new Error(message),{status});
+function dbFailureCategory(error) {
+  const code=String(error?.code||"");
+  if(code==="ENOTFOUND"||code==="EAI_AGAIN")return "db_dns";
+  if(code==="ECONNREFUSED")return "db_connection_refused";
+  if(code==="ETIMEDOUT"||code==="ETIMEOUT")return "db_timeout";
+  if(code==="28P01"||code==="28000")return "db_authentication";
+  if(code==="3D000")return "db_name";
+  if(code==="42501")return "db_permission";
+  if(code==="57P03"||code.startsWith("08"))return "db_unavailable";
+  if(["DEPTH_ZERO_SELF_SIGNED_CERT","SELF_SIGNED_CERT_IN_CHAIN","UNABLE_TO_VERIFY_LEAF_SIGNATURE","ERR_TLS_CERT_ALTNAME_INVALID"].includes(code))return "db_tls";
+  if(/ssl|tls|certificate/i.test(String(error?.message||"")))return "db_tls";
+  return "db_query_failed";
+}
 async function body(req){
   let chunks=[],len=0;
   for await(const part of req){len+=part.length;if(len>32768)throw fail(413,"Request too large");chunks.push(part);}
@@ -117,7 +130,18 @@ async function handler(req,res){
   const path=url.pathname;
   if(path==="/health/live"&&req.method==="GET")return json(res,200,{ok:true});
   if(path==="/health/ready"&&req.method==="GET"){
-    await pool.query("SELECT 1");return json(res,200,{ok:true,database:"connected"});
+    if(!process.env.DATABASE_URL){
+      return json(res,503,{ok:false,database:"unavailable",reason:"db_configuration_missing"});
+    }
+    try{
+      await pool.query("SELECT 1");
+      return json(res,200,{ok:true,database:"connected"});
+    }catch(error){
+      const reason=dbFailureCategory(error);
+      // Never return connection strings, user names, passwords, hostnames or raw DB errors.
+      console.error("Database readiness check failed", {reason,code:String(error?.code||"unknown")});
+      return json(res,503,{ok:false,database:"unavailable",reason});
+    }
   }
   if(!path.startsWith("/api/"))return req.method==="GET" ? serveFrontend(url,res) : json(res,405,{error:"Method not allowed"});
   if(req.method==="POST"&&path==="/api/auth/login"){
