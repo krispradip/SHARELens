@@ -113,10 +113,32 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
       (["thumbs_up","thumbs_down","acknowledged"].includes(data.response_type)?data.response_type:null):
       "participated";
     if(!response)throw fail(400,"Invalid acknowledgement");
-    const result=await pool.query(`INSERT INTO s360_communication_responses(communication_id,ambassador_id,response_type)
-      VALUES($1,$2,$3) ON CONFLICT(communication_id,ambassador_id) DO UPDATE SET
-      response_type=excluded.response_type,response_at=now() RETURNING id,response_at,response_type`,[reply[1],own.id,response]);
-    return json(res,200,{item:result.rows[0]});
+    if(kind==="campaign"&&!short(data.response,4000))throw fail(400,"Campaign response is required");
+    const client=await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const existing=await client.query("SELECT id FROM s360_communication_responses WHERE communication_id=$1 AND ambassador_id=$2 FOR UPDATE",[reply[1],own.id]);
+      const result=await client.query(`INSERT INTO s360_communication_responses(communication_id,ambassador_id,response_type)
+        VALUES($1,$2,$3) ON CONFLICT(communication_id,ambassador_id) DO UPDATE SET
+        response_type=excluded.response_type,response_at=now() RETURNING id,response_at,response_type`,[reply[1],own.id,response]);
+      const form=kind==="campaign"?"campaign-participation":"broadcast-acknowledgement";
+      const answers={communicationId:reply[1],...(kind==="campaign"?{response:short(data.response,4000)}:{reaction:response})};
+      if(!existing.rowCount){
+        const saved=await client.query(`INSERT INTO s360_submissions
+          (form_key,ambassador_id,created_by,activity_at,answers,country,business_unit,brand,store)
+          VALUES($1,$2,$3,now(),$4,$5,$6,$7,$8) RETURNING id`,
+          [form,own.id,actor.id,JSON.stringify(answers),own.country,own.business_unit,own.brand,own.store]);
+        await client.query("INSERT INTO s360_activity_events(ambassador_id,event_type,activity_at,submission_id,communication_response_id,eligible,eligibility_reason) VALUES($1,$2,now(),$3,$4,true,'Recorded communication participation')",
+          [own.id,form,saved.rows[0].id,result.rows[0].id]);
+      }else{
+        await client.query(`UPDATE s360_submissions SET answers=$1,updated_at=now()
+          WHERE ambassador_id=$2 AND form_key=$3 AND answers->>'communicationId'=$4`,
+          [JSON.stringify(answers),own.id,form,reply[1]]);
+      }
+      await audit(client,actor,"communication.respond",actor.id,{communication_id:reply[1],response_type:response});
+      await client.query("COMMIT");
+      return json(res,200,{item:result.rows[0]});
+    }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
   }
   if(path==="/api/core/training"&&method==="GET"){
     const q=await pool.query("SELECT * FROM s360_training_events ORDER BY created_at DESC LIMIT 1000");
