@@ -1,3 +1,4 @@
+import {isCorporateApiMode} from "./apiAuthClient.js";
 import { getSubmissions } from "./submissionService.js";
 import { getCreatedCampaigns } from "./managementActionService.js";
 
@@ -24,7 +25,7 @@ const TYPE_TO_KEY = {
 
 export function getInteractionSnapshot(programmeLead = false) {
   const eligible = getSubmissions().filter(item =>
-    programmeLead ||
+    isCorporateApiMode || programmeLead ||
     (item.context?.businessUnit === "Entertainment" &&
      item.context?.country === "UAE")
   );
@@ -61,21 +62,8 @@ export function getInteractionSnapshot(programmeLead = false) {
     }
   }
 
-  const buBrands = new Set(["VOX Cinemas", "Magic Planet", "Ski Dubai / Attractions"]);
-  const buStores = new Set(["Mall of the Emirates", "City Centre Mirdif", "City Centre Deira"]);
   for (const communication of getCreatedCampaigns()) {
     if (communication.status !== "Live") continue;
-    if (!programmeLead) {
-      const audience = String(communication.audience || "");
-      if (!(audience === "All Ambassadors" ||
-            audience === "Entertainment UAE" ||
-            audience === "Selected Brand" ||
-            audience === "Selected Store" ||
-            (audience.startsWith("Brand:") && buBrands.has(audience.slice(6))) ||
-            (audience.startsWith("Store:") && buStores.has(audience.slice(6))))) {
-        continue;
-      }
-    }
     if (communication.type === "Campaign") counts.publishedCampaigns++;
     if (communication.type === "Broadcast") counts.publishedBroadcasts++;
   }
