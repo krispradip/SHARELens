@@ -327,17 +327,96 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
     return json(res,200,{configuration:q.rows[0],email_relay_configured:Boolean(process.env.S360_FALLBACK_SMTP_HOST),
       notice:"Routing saved in PostgreSQL. Actual email dispatch requires the approved corporate relay and dispatch worker."});
   }
+  // Metadata only. Passwords, API keys, bearer tokens, and client secrets are never
+  // accepted here. Credential references identify separately managed Vault secrets.
+  const integrationFields={
+    sap_cpi_c4c:["cpi_base_url","cpi_operation_path","c4c_system","authentication","http_method","timeout_seconds","fallback_email","fallback_enabled","notes"],
+    http_api:["base_url","endpoint_path","authentication","http_method","timeout_seconds","notes"],
+    email:["recipient","sender_alias","delivery_service","notes"],
+    s3:["bucket","region","prefix","access_mode","notes"],
+    file_ingest:["source_system","file_format","drop_location","schedule","notes"]
+  };
+  const keyPattern="[a-z0-9][a-z0-9-]{1,79}";
+  const integrationConfig=new RegExp("^/api/core/admin/integrations/("+keyPattern+")/config$").exec(path);
+  if(integrationConfig&&["GET","PATCH"].includes(method)){
+    if(actor.role!=="admin")throw fail(403,"Admin only");
+    const key=integrationConfig[1];
+    if(method==="GET"){
+      const result=await pool.query("SELECT integration_key,display_name,integration_type,config,credential_ref,enabled,mode,changed_at,last_tested_at,last_test_status,last_test_reason FROM s360_integrations WHERE integration_key=$1",[key]);
+      if(!result.rowCount)throw fail(404,"Integration not found");
+      return json(res,200,{item:result.rows[0],secret_values_returned:false});
+    }
+    const data=await body(req);
+    const row=await pool.query("SELECT integration_type FROM s360_integrations WHERE integration_key=$1",[key]);
+    if(!row.rowCount)throw fail(404,"Integration not found");
+    const type=row.rows[0].integration_type;
+    const fields=integrationFields[type];
+    if(!fields)throw fail(400,"Unsupported integration type");
+    if(!data.config||typeof data.config!=="object"||Array.isArray(data.config))
+      throw fail(400,"Integration configuration object required");
+    if(Object.keys(data.config).some(k=>!fields.includes(k)))
+      throw fail(400,"Unrecognized integration field. Secret values must be kept in Vault, not submitted here.");
+    const config={};
+    for(const field of fields){
+      if(!Object.hasOwn(data.config,field))continue;
+      let value=data.config[field];
+      if(["fallback_enabled"].includes(field)){
+        if(typeof value!=="boolean")throw fail(400,"Expected boolean: "+field);
+      }else{
+        if(typeof value!=="string"||value.length>1024)throw fail(400,"Invalid integration field: "+field);
+        value=value.trim();
+      }
+      if(["base_url","cpi_base_url"].includes(field)&&value){
+        let parsed;
+        try{parsed=new URL(value);}catch{throw fail(400,"Invalid HTTPS endpoint");}
+        if(parsed.protocol!=="https:"||parsed.username||parsed.password||parsed.search||parsed.hash)
+          throw fail(400,"Use HTTPS endpoint without credentials, query strings or fragments");
+      }
+      if(["fallback_email","recipient"].includes(field)&&value&&
+         !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
+        throw fail(400,"Invalid email address");
+      if(field==="timeout_seconds"&&value&&(!/^\d{1,3}$/.test(value)||Number(value)>120||Number(value)<1))
+        throw fail(400,"Timeout must be between 1 and 120 seconds");
+      config[field]=value;
+    }
+    const ref=typeof data.credential_ref==="string"?data.credential_ref.trim():"";
+    if(ref && (!/^secret\/data\/[a-zA-Z0-9_\/-]+#[A-Za-z0-9_]+$/.test(ref)||ref.length>256))
+      throw fail(400,"Use an approved Vault secret reference, not a credential value");
+    if(type==="sap_cpi_c4c"&&config.fallback_enabled&&!config.fallback_email)
+      throw fail(400,"A fallback email destination is required when enabled");
+    const client=await pool.connect();
+    try{
+      await client.query("BEGIN");
+      const result=await client.query(`UPDATE s360_integrations SET config=$1::jsonb,credential_ref=$2,
+         mode='not_configured',enabled=false,changed_by=$3,changed_at=now()
+         WHERE integration_key=$4
+         RETURNING integration_key,display_name,integration_type,config,credential_ref,enabled,mode,changed_at`,
+         [JSON.stringify(config),ref||null,actor.id,key]);
+      if(type==="sap_cpi_c4c"&&key==="crm-manual-transactions"){
+        await client.query(`UPDATE s360_manual_transaction_routing SET
+          crm_enabled=false,fallback_enabled=$1,fallback_email=$2,updated_by=$3,updated_at=now() WHERE id=1`,
+          [Boolean(config.fallback_enabled),config.fallback_email||null,actor.id]);
+      }
+      await audit(client,actor,"integration.configured",actor.id,{integration_key:key,configured_fields:Object.keys(config),has_credential_ref:Boolean(ref)});
+      await client.query("COMMIT");
+      return json(res,200,{item:result.rows[0],notice:"Configuration saved. Connection is not active until its approved adapter and authentication are verified."});
+    }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
+  }
   if(path==="/api/core/admin/integrations"&&method==="GET"){
     if(actor.role!=="admin")throw fail(403,"Admin only");
-    const q=await pool.query("SELECT * FROM s360_integrations ORDER BY integration_key");
+    const q=await pool.query("SELECT integration_key,display_name,integration_type,config,credential_ref,enabled,mode,changed_at,last_tested_at,last_test_status,last_test_reason FROM s360_integrations ORDER BY display_name");
     return json(res,200,{items:q.rows});
   }
-  const integrationTest=/^\/api\/core\/admin\/integrations\/(gravity-sales|adjust-acquisition|knowledge-s3)\/test$/.exec(path);
+  const integrationTest=new RegExp("^/api/core/admin/integrations/("+keyPattern+")/test$").exec(path);
   if(integrationTest&&method==="POST"){
     if(actor.role!=="admin")throw fail(403,"Admin only");
     const key=integrationTest[1];
-    // No fabricated success. These providers remain pending external activation.
-    const status={integration:key,connected:false,reason:"external_integration_pending"};
+    const q=await pool.query("SELECT integration_key FROM s360_integrations WHERE integration_key=$1",[key]);
+    if(!q.rowCount)throw fail(404,"Integration not found");
+    // A configured endpoint is not proof of upstream connectivity. No outbound request
+    // is made until an allowlisted adapter is implemented and approved.
+    const status={integration:key,connected:false,reason:"adapter_not_connected"};
+    await pool.query("UPDATE s360_integrations SET last_tested_at=now(),last_test_status='pending',last_test_reason=$1 WHERE integration_key=$2",[status.reason,key]);
     await pool.query("INSERT INTO s360_audit(actor_user_id,action,subject_user_id,details) VALUES($1,'integration.test',$1,$2)",
       [actor.id,JSON.stringify(status)]);
     return json(res,200,status);
@@ -345,10 +424,13 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
   if(path==="/api/core/admin/integrations"&&method==="PATCH"){
     if(actor.role!=="admin")throw fail(403,"Admin only");
     const d=await body(req);
-    if(!["gravity-sales","adjust-acquisition","knowledge-s3"].includes(d.integration_key)||typeof d.enabled!=="boolean")throw fail(400,"Invalid integration setting");
-    const q=await pool.query("UPDATE s360_integrations SET enabled=$1,mode=$2,changed_by=$3,changed_at=now() WHERE integration_key=$4 RETURNING *",
-      [d.enabled,d.enabled?"not_configured":"disabled",actor.id,d.integration_key]);
-    return json(res,200,{item:q.rows[0],notice:"Configuration registry updated. This does not create upstream connectivity."});
+    if(typeof d.integration_key!=="string"||typeof d.enabled!=="boolean")
+      throw fail(400,"Invalid integration setting");
+    if(d.enabled)throw fail(409,"Integration cannot be enabled until the approved adapter passes a real connection test");
+    const q=await pool.query("UPDATE s360_integrations SET enabled=false,mode='disabled',changed_by=$1,changed_at=now() WHERE integration_key=$2 RETURNING integration_key,enabled,mode",
+      [actor.id,d.integration_key]);
+    if(!q.rowCount)throw fail(404,"Integration not found");
+    return json(res,200,{item:q.rows[0]});
   }
   if(path==="/api/core/scoring-policy"&&method==="GET"){
     const q=await pool.query("SELECT value FROM s360_platform_settings WHERE key='scoring.ambassador'");
