@@ -14,7 +14,7 @@ export function renderAmbassadorManagementPage(){
     <p>Add, activate and deactivate SHARE Ambassadors. Existing history is retained.</p></section>
     <section class="dashboard-card" style="margin-bottom:18px">
       <h3>Add Ambassador</h3>
-      <p>SHARE Service360 automatically issues a permanent, unique Ambassador ID. This ID is also the login username and will never be reassigned.</p>
+      <p>SHARE Service360 automatically issues a permanent, unique Ambassador ID. This is the Service360 login ID; it is NOT the SHARE programme membership ID. The membership ID is manually entered and may remain blank.</p>
       <form id="s360-add-ambassador" onsubmit="createAmbassadorFromForm(event)">
       <div class="s360-profile-grid">
       <label class="s360-form-field">Full name<input name="display_name" required maxlength="120"></label>
@@ -46,6 +46,7 @@ export function renderAmbassadorManagementPage(){
       <label class="s360-form-field">Brand<input name="brand" required maxlength="120"></label>
       <label class="s360-form-field">Store / Mall Location<input name="store" required maxlength="120" placeholder="Store, site or mall location"></label>
       <label class="s360-form-field">Employer Staff ID (optional)<input name="external_staff_id" maxlength="120"></label>
+      <label class="s360-form-field">SHARE Programme Membership ID (optional)<input name="share_membership_id" maxlength="120" placeholder="Enter actual SHARE membership ID"></label>
       <label class="s360-form-field">Manager (optional)<input name="manager_name" maxlength="120"></label>
       <label class="s360-form-field">Temporary password (12+ characters)<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
       </div>
@@ -82,8 +83,8 @@ export function renderAmbassadorManagementPage(){
         </select>
       </label>
       <p id="s360-ambassador-message" role="status">${safe(errorMessage || (loading?"Loading...":ambassadors.length+" record(s) within your access scope"))}</p>
-      <div style="overflow-x:auto"><table class="s360-management-table"><thead><tr><th>Name</th><th>SHARE ID</th><th>Employer</th><th>Store</th><th>Status</th><th>Action</th></tr></thead>
-      <tbody>${ambassadors.filter(a=>ambassadorStatusFilter==="all"||ambassadorStatus(a)===ambassadorStatusFilter).map(a=>`<tr><td>${safe(a.display_name)}</td><td>${safe(a.share_ambassador_id)}</td><td>${safe(a.employer)}</td><td>${safe(a.store)}</td><td>${safe(ambassadorStatus(a))}</td>
+      <div style="overflow-x:auto"><table class="s360-management-table"><thead><tr><th>Name</th><th>Login ID</th><th>SHARE Membership ID</th><th>Employer</th><th>Store</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>${ambassadors.filter(a=>ambassadorStatusFilter==="all"||ambassadorStatus(a)===ambassadorStatusFilter).map(a=>`<tr><td>${safe(a.display_name)}</td><td>${safe(a.login||a.share_ambassador_id)}</td><td>${safe(a.share_membership_id||"Not provided")}</td><td>${safe(a.employer)}</td><td>${safe(a.store)}</td><td>${safe(ambassadorStatus(a))}</td>
       <td><button type="button" onclick="s360EditAmbassador('${safe(a.id)}')">Edit</button> <button type="button" onclick="s360ResetAmbassadorPassword('${safe(a.user_id)}')">Reset password</button> <button type="button" onclick="changeAmbassadorStatus('${safe(a.id)}','${a.status==="active"?"deactivate":"activate"}')">${a.status==="active"?"Deactivate":"Activate"}</button></td></tr>`).join("")}</tbody></table></div>
     </section>`;
 }
@@ -118,7 +119,7 @@ export function setAmbassadorStatusFilter(value){ambassadorStatusFilter=value;wi
 export async function editAmbassador(id){
  const a=ambassadors.find(x=>x.id===id);
  if(!a)return;
- const fields=["display_name","employer","country","business_unit","brand","store","external_staff_id","manager_name"];
+ const fields=["display_name","employer","country","business_unit","brand","store","external_staff_id","manager_name","share_membership_id"];
  const data={};
  for(const field of fields){
    const next=prompt("Edit "+field.replaceAll("_"," "),a[field]||"");
