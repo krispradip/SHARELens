@@ -4,6 +4,8 @@ import {getAmbassadorRequests,getAmbassadorRequestError} from "../services/ambas
 let ambassadors=[];
 let loading=false;
 let errorMessage="";
+let ambassadorStatusFilter="all";
+const ambassadorStatus=a=>a.status==="inactive"?"Offboarded":a.must_change_password?"Pending Activation":"Active";
 const safe=value=>String(value??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
 export function renderAmbassadorManagementPage(){
   const pending=getAmbassadorRequests().filter(r=>r.state==="pending");
@@ -74,9 +76,14 @@ export function renderAmbassadorManagementPage(){
     </section>
     <section class="dashboard-card">
       <h3>Ambassadors</h3>
+      <label class="s360-form-field" style="max-width:260px">Filter by status
+        <select onchange="s360SetAmbassadorStatusFilter(this.value)">
+        ${["all","Pending Activation","Active","Offboarded"].map(item=>`<option value="${safe(item)}" ${ambassadorStatusFilter===item?"selected":""}>${item==="all"?"All Ambassadors":safe(item)}</option>`).join("")}
+        </select>
+      </label>
       <p id="s360-ambassador-message" role="status">${safe(errorMessage || (loading?"Loading...":ambassadors.length+" record(s) within your access scope"))}</p>
       <div style="overflow-x:auto"><table class="s360-management-table"><thead><tr><th>Name</th><th>SHARE ID</th><th>Employer</th><th>Store</th><th>Status</th><th>Action</th></tr></thead>
-      <tbody>${ambassadors.map(a=>`<tr><td>${safe(a.display_name)}</td><td>${safe(a.share_ambassador_id)}</td><td>${safe(a.employer)}</td><td>${safe(a.store)}</td><td>${safe(a.status)}</td>
+      <tbody>${ambassadors.filter(a=>ambassadorStatusFilter==="all"||ambassadorStatus(a)===ambassadorStatusFilter).map(a=>`<tr><td>${safe(a.display_name)}</td><td>${safe(a.share_ambassador_id)}</td><td>${safe(a.employer)}</td><td>${safe(a.store)}</td><td>${safe(ambassadorStatus(a))}</td>
       <td><button type="button" onclick="s360EditAmbassador('${safe(a.id)}')">Edit</button> <button type="button" onclick="s360ResetAmbassadorPassword('${safe(a.user_id)}')">Reset password</button> <button type="button" onclick="changeAmbassadorStatus('${safe(a.id)}','${a.status==="active"?"deactivate":"activate"}')">${a.status==="active"?"Deactivate":"Activate"}</button></td></tr>`).join("")}</tbody></table></div>
     </section>`;
 }
@@ -105,7 +112,8 @@ export async function changeAmbassadorStatus(id,action){
   try{await apiRequest("/api/ambassadors/"+encodeURIComponent(id)+"/"+action,{method:"POST"});await loadAmbassadorManagement();}
   catch(err){const status=document.getElementById("s360-ambassador-message");if(status)status.textContent=err.message;}
 }
-export function resetAmbassadorManagement(){ambassadors=[];loading=false;errorMessage="";}
+export function resetAmbassadorManagement(){ambassadors=[];loading=false;errorMessage="";ambassadorStatusFilter="all";}
+export function setAmbassadorStatusFilter(value){ambassadorStatusFilter=value;window.refreshAmbassadorManagementPage?.();}
 
 export async function editAmbassador(id){
  const a=ambassadors.find(x=>x.id===id);
