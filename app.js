@@ -1583,6 +1583,11 @@ async function signIn() {
         user.must_change_password=false;
       }
       await loadCoreData(user);
+      readCreatedNotificationIds.clear();
+      if(role==="ambassador"){
+        const saved=await apiRequest("/api/core/notifications/read");
+        (saved.ids||[]).forEach(id=>readCreatedNotificationIds.add(String(id)));
+      }
       authenticatedUser=user;
       testingUsers[role]={...testingUsers[role],name:user.display_name,login:user.login,initials:user.display_name.split(/\s+/).map(p=>p[0]||"").join("").slice(0,2).toUpperCase()};
       loginAsRole(role);
@@ -2332,7 +2337,7 @@ function toggleNotificationDrawer() {
 }
 
 
-function handleNotificationAction(
+async function handleNotificationAction(
   target,
   notificationId
 ) {
@@ -2349,7 +2354,11 @@ function handleNotificationAction(
   if (item) {
 
     item.unread = false;
-    if (notificationId.startsWith("N-COM-")) {
+    if (isCorporateApiMode && item.communicationId) {
+      try {await apiRequest("/api/core/notifications/"+encodeURIComponent(item.communicationId)+"/read",{method:"POST"});
+        readCreatedNotificationIds.add(String(item.communicationId));
+      } catch(error){showToast("Unable to mark notification read: "+error.message);}
+    } else if (notificationId.startsWith("N-COM-")) {
       readCreatedNotificationIds.add(item.communicationId);
     }
 
@@ -8211,6 +8220,7 @@ async function runV12Submission(action, successMessage) {
       `${successMessage} · ${submission.submissionId}`
     );
 
+    if(isCorporateApiMode)await refreshCoreData(authenticatedUser);
     renderCurrentPage();
 
   } catch (error) {
@@ -8383,10 +8393,12 @@ async function reactToBroadcastV012(
     const before = getAmbassadorScoreSnapshotV012();
     const submission = await reactToBroadcastFormV012(communicationId, reaction);
     const after = getAmbassadorScoreSnapshotV012();
-    const delta = after.ambassadorPerformanceScore - before.ambassadorPerformanceScore;
-    const scoreText = delta > 0.001
+    const delta = after.ambassadorPerformanceScore == null || before.ambassadorPerformanceScore == null
+      ? null : after.ambassadorPerformanceScore - before.ambassadorPerformanceScore;
+    const scoreText = delta == null ? "Score policy not configured" : delta > 0.001
       ? `Ambassador Score ${before.ambassadorPerformanceScore.toFixed(1)}% → ${after.ambassadorPerformanceScore.toFixed(1)}%`
       : `Ambassador Score ${after.ambassadorPerformanceScore.toFixed(1)}% (unchanged)`;
+    if(isCorporateApiMode)await refreshCoreData(authenticatedUser);
     showToast(`Broadcast acknowledged · ${after.broadcastsAcknowledged}/${after.broadcastsSent} · ${scoreText}`);
     renderCurrentPage();
     return submission;
