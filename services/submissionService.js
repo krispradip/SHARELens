@@ -25,7 +25,7 @@ export async function createSubmission(type,payload={}){
     const id=payload.communicationId;
     if(!id)throw new Error("Communication identifier missing");
     const result=await apiRequest("/api/core/communications/"+encodeURIComponent(id)+"/respond",{
-      method:"POST",body:{response_type:type==="broadcast-acknowledgement"?(payload.reaction==="thumbs_down"?"thumbs_down":"thumbs_up"):"participated",response:payload.response||""}
+      method:"POST",body:{response_type:type==="broadcast-acknowledgement"?(["down","thumbs_down"].includes(payload.reaction)?"thumbs_down":"thumbs_up"):"participated",response:payload.response||""}
     });
     await reloadSubmissions();
     return getSubmissions().find(x=>x.data?.communicationId===id&&x.type===type)||
