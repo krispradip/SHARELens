@@ -13,7 +13,7 @@ export async function reloadSubmissions(){
   const result=await apiRequest("/api/submissions");
   hydrateSubmissions((result.items||[]).map(x=>({
     submissionId:x.id,type:x.form_key,status:x.status,createdAt:x.received_at,
-    activityAt:x.activity_at,context:{staffId:x.share_ambassador_id,userId:x.user_id,
+    activityAt:x.activity_at,context:{staffId:x.share_ambassador_id,loginId:x.share_ambassador_id,shareId:x.share_membership_id||"",userId:x.user_id,
       businessUnit:x.business_unit,country:x.country,brand:x.brand,store:x.store},
     data:x.answers,deliveryState:x.delivery_state||null,crmReference:x.crm_reference||null
   })));
