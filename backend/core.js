@@ -12,14 +12,14 @@ async function scopesFor(pool,actor) {
 async function visibleAmbassadors(pool,actor) {
   const scopes=await scopesFor(pool,actor);
   if(actor.role==="ambassador"){
-    const own=await pool.query("SELECT a.*,u.display_name,u.last_login_at FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id WHERE a.user_id=$1",[actor.id]);
+    const own=await pool.query("SELECT a.*,u.display_name,u.last_login_at,u.status FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id WHERE a.user_id=$1",[actor.id]);
     return own.rows;
   }
   if(hasRole(actor,"admin","service")){
-    const q=await pool.query("SELECT a.*,u.display_name,u.last_login_at FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 10000");
+    const q=await pool.query("SELECT a.*,u.display_name,u.last_login_at,u.status FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 10000");
     return q.rows;
   }
-  const q=await pool.query(`SELECT a.*,u.display_name,u.last_login_at
+  const q=await pool.query(`SELECT a.*,u.display_name,u.last_login_at,u.status
     FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id
     WHERE EXISTS (SELECT 1 FROM s360_user_scopes x WHERE x.user_id=$1
       AND (x.country='*' OR x.country=a.country)
@@ -127,7 +127,7 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
     const audience=short(data.audience||"All Ambassadors");
     const visible=await visibleAmbassadors(pool,actor);
     if(!["All Ambassadors","Entertainment UAE"].includes(audience)&&!(/^(Brand|Store|Country|BU):.{1,120}$/.test(audience)))throw fail(400,"Select an explicit audience");
-    const matched=visible.filter(a=>audienceOK(audience,a));
+    const matched=visible.filter(a=>a.status==='active'&&audienceOK(audience,a));
     if(!matched.length)throw fail(400,"No eligible Ambassadors in your permitted scope");
     const start=data.start?new Date(data.start):null,end=data.end?new Date(data.end):null;
     if((start&&Number.isNaN(start.getTime()))||(end&&Number.isNaN(end.getTime())))throw fail(400,"Invalid campaign dates");
@@ -203,7 +203,7 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
     const audience=short(data.audience||"All Ambassadors");
     const visible=await visibleAmbassadors(pool,actor);
     if(!["All Ambassadors","Entertainment UAE"].includes(audience)&&!(/^(Brand|Store|Country|BU):.{1,120}$/.test(audience)))throw fail(400,"Select an explicit training audience");
-    const matched=visible.filter(a=>audienceOK(audience,a));
+    const matched=visible.filter(a=>a.status==='active'&&audienceOK(audience,a));
     if(!matched.length)throw fail(400,"No eligible Ambassadors in your permitted scope");
     const client=await pool.connect();
     try{
