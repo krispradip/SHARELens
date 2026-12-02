@@ -315,6 +315,31 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
       [d.enabled,d.enabled?"not_configured":"disabled",actor.id,d.integration_key]);
     return json(res,200,{item:q.rows[0],notice:"Configuration registry updated. This does not create upstream connectivity."});
   }
+  if(path==="/api/core/scoring-policy"&&method==="GET"){
+    const q=await pool.query("SELECT value FROM s360_platform_settings WHERE key='scoring.ambassador'");
+    return json(res,200,{policy:q.rows[0]?.value||null});
+  }
+  if(path==="/api/core/scoring-policy"&&method==="PATCH"){
+    if(actor.role!=="admin")throw fail(403,"Admin only");
+    const data=await body(req);
+    const keys=["campaignThreshold","broadcastThreshold","feedbackMonthlyThreshold","wallMonthlyThreshold"];
+    if(keys.some(k=>typeof data[k]!=="number"||!Number.isFinite(data[k])||data[k]<=0)||
+       data.campaignThreshold>100||data.broadcastThreshold>100||
+       data.feedbackMonthlyThreshold>1000||data.wallMonthlyThreshold>1000)
+      throw fail(400,"Enter valid positive campaign/broadcast percentage targets and monthly contribution thresholds");
+    const policy=Object.fromEntries(keys.map(k=>[k,data[k]]));
+    const client=await pool.connect();
+    try{
+      await client.query("BEGIN");
+      await client.query(`INSERT INTO s360_platform_settings(key,value,modified_by)
+        VALUES('scoring.ambassador',$1,$2)
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value,modified_by=excluded.modified_by,updated_at=now()`,
+        [JSON.stringify(policy),actor.id]);
+      await audit(client,actor,"scoring.policy-updated",actor.id,policy);
+      await client.query("COMMIT");
+      return json(res,200,{policy});
+    }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
+  }
   if(path==="/api/core/admin/settings"&&method==="GET"){
     if(actor.role!=="admin")throw fail(403,"Admin only");
     const q=await pool.query("SELECT key,value,updated_at FROM s360_platform_settings ORDER BY key");
