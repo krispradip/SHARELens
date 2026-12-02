@@ -66,6 +66,7 @@ import { canAccessRoute } from "./services/rolePolicy.js";
 import { isCorporateApiMode, apiLogin, apiLogout, apiChangePassword, clearApiSession } from "./services/apiAuthClient.js";
 import {loadCoreData,resetCoreData} from "./services/coreDataClient.js";
 import {renderAdminIntegrations,renderAdminAudit,loadAdminOperations,clearAdminOperations,testAdminIntegration,setAdminIntegration} from "./pages/adminOpsPage.js";
+import {renderLeaderboardPage} from "./pages/leaderboardPage.js";
 import {apiRequest} from "./services/apiAuthClient.js";
 import {renderAmbassadorManagementPage,loadAmbassadorManagement,createAmbassadorFromForm,changeAmbassadorStatus,editAmbassador,resetAmbassadorManagement} from "./pages/ambassadorManagementPage.js";
 import {renderUserManagementPage,loadUserManagement,createLeadAccount,resetLeadPassword,editLeadUser,clearUserManagement} from "./pages/userManagementPage.js";
@@ -1293,7 +1294,8 @@ const navigation = {
       title: "Performance",
       items: [
         ["team-performance", "Programme Performance"],
-        ["team-attention", "Requires Attention"]
+        ["team-attention", "Requires Attention"],
+        ["team-leaderboard", "Engagement Leaderboard"]
       ]
     },
 
@@ -1352,7 +1354,8 @@ const navigation = {
       title: "Programme Performance",
       items: [
         ["group-performance", "Performance"],
-        ["group-attention", "Requires Attention"]
+        ["group-attention", "Requires Attention"],
+        ["group-leaderboard", "Engagement Leaderboard"]
       ]
     },
 
@@ -7925,6 +7928,7 @@ function renderCurrentPage() {
       "team-attention":
         () =>
           renderManagementAttentionV012(false),
+      "team-leaderboard": renderLeaderboardPage,
 
       "team-service-pulse":
         servicePulsePage,
@@ -7998,6 +8002,7 @@ function renderCurrentPage() {
       "group-attention":
         () =>
           renderManagementAttentionV012(true),
+      "group-leaderboard": renderLeaderboardPage,
 
       "service-pulse":
         servicePulsePage,
@@ -8132,8 +8137,7 @@ function renderCurrentPage() {
           ),
 
       "engagement-leaderboard":
-        () =>
-          acquisitionPage(true),
+        isCorporateApiMode ? renderLeaderboardPage : () => acquisitionPage(true),
 
       "audit-log":
         isCorporateApiMode ? renderAdminAudit : () => genericRolePage(
