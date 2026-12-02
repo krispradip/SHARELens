@@ -19,6 +19,7 @@ import {
 import { getInteractionSnapshot } from "../services/interactionMetricsService.js";
 import {isCorporateApiMode} from "../services/apiAuthClient.js";
 import {getAmbassadorRequests,getAmbassadorRequestError} from "../services/ambassadorRequestsService.js";
+import {getSubmissions} from "../services/submissionService.js";
 
 import {
   getCreatedCampaigns,
@@ -1124,6 +1125,42 @@ export function renderManagementAttentionV012(
   );
 }
 
+
+export function renderManagementServicePulseV012(programmeLead=false){
+  // Corporate bootstrap has already restricted submissions to the user's approved scope.
+  const items=isCorporateApiMode?getSubmissions().filter(x=>x.type==="service-pulse"
+    && !["draft","rejected"].includes(x.status)): [];
+  const scored=items.filter(x=>x.data?.score!==null&&x.data?.score!==undefined&&x.data?.score!==""
+    && Number.isFinite(Number(x.data.score))&&Number(x.data.score)>=0&&Number(x.data.score)<=100);
+  const average=scored.length?Math.round(10*scored.reduce((sum,x)=>sum+Number(x.data.score),0)/scored.length)/10:null;
+  const known=new Map(MANAGEMENT_AMBASSADORS.map(a=>[String(a.staffId),a.name]));
+  const rows=[...scored].sort((a,b)=>new Date(b.activityAt||b.createdAt||0)-new Date(a.activityAt||a.createdAt||0));
+  const stores=new Set(rows.map(x=>[x.context?.country,x.context?.businessUnit,x.context?.brand,x.context?.store].join("|")));
+  const date=v=>{const d=new Date(v||0);return Number.isNaN(d.getTime())?"Not recorded":d.toLocaleDateString();};
+  return pageShell(programmeLead,"SERVICE & QUALITY","Service Pulse",
+    "Real Service Pulse assessments submitted by Ambassadors in your authorised organisational scope.",`
+    <div class="v12-management-kpi-grid">
+      ${managementKpiCard("Service Pulse",average,MANAGEMENT_TARGETS.servicePulse,"%")}
+      ${managementKpiCard("Assessments",rows.length,null)}
+      ${managementKpiCard("Assessed locations",stores.size,null)}
+    </div>
+    <section class="dashboard-card v12-management-panel">
+      <div class="v12-management-panel-head"><h2>RECORDED SERVICE PULSE ASSESSMENTS</h2></div>
+      <p>Scores are calculated from applicable Yes / No responses; N/A answers are excluded. Only saved PostgreSQL submissions appear below.</p>
+      <div style="overflow-x:auto"><table class="s360-management-table">
+        <thead><tr><th>Date</th><th>Submitted by</th><th>Country / BU</th><th>Brand / Store</th><th>Scenario</th><th>Employee observed</th><th>Score</th></tr></thead>
+        <tbody>${rows.map(x=>`<tr>
+          <td>${escapeHtml(date(x.activityAt||x.createdAt))}</td>
+          <td>${escapeHtml(known.get(String(x.context?.staffId))||x.context?.staffId||"Unknown Ambassador")}</td>
+          <td>${escapeHtml(x.context?.country||"")} / ${escapeHtml(x.context?.businessUnit||"")}</td>
+          <td>${escapeHtml(x.context?.brand||"")} / ${escapeHtml(x.context?.store||"")}</td>
+          <td>${escapeHtml(x.data?.scenario||"")}</td>
+          <td>${escapeHtml(x.data?.employee||"")}</td>
+          <td>${Number(x.data.score)}%</td>
+        </tr>`).join("")||'<tr><td colspan="7">No Service Pulse assessments have been recorded in your scope.</td></tr>'}</tbody>
+      </table></div>
+    </section>`);
+}
 
 export function renderManagementAmbassadorsV012(
   programmeLead = false
