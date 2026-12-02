@@ -16,11 +16,11 @@ INSERT INTO s360_integrations(integration_key,display_name,integration_type) VAL
  ('training-alida','In-store Training — Alida','file_ingest'),
  ('knowledge-checks','Knowledge Checks','http_api'),
  ('service-pass','Service Pass File','file_ingest'),
- ('manual-transactions','Manual Transaction Intake','sap_cpi_c4c'),
  ('genesys','Genesys','http_api'),
  ('oneview','OneView','http_api'),
  ('infobip','Infobip Communications','http_api')
 ON CONFLICT(integration_key) DO NOTHING;
+UPDATE s360_integrations SET integration_type='sap_cpi_c4c',display_name='Manual Transactions — SAP CPI to C4C' WHERE integration_key='crm-manual-transactions';
 UPDATE s360_integrations SET integration_type='s3' WHERE integration_key='knowledge-s3';
 UPDATE s360_integrations SET integration_type='http_api' WHERE integration_key IN ('gravity-sales','adjust-acquisition');
 COMMIT;
