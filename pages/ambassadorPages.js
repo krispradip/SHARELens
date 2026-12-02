@@ -816,18 +816,18 @@ export function renderAmbassadorHomeV012() {
         <p>One place for your performance, programme actions, training and knowledge.</p>
       </div>
 
-      <div class="v12-profile-qr-card">
-        <div class="v12-profile-chip">
-          <span>Active Ambassador</span>
+      <aside class="v12-profile-summary-card" aria-label="Ambassador profile and acquisition QR status">
+        <div class="v12-profile-summary-person">
+          <span class="v12-profile-summary-label">ACTIVE AMBASSADOR</span>
           <strong>${escapeHtml(user.brand)} · ${escapeHtml(user.location)}</strong>
         </div>
-
-        <div class="v12-profile-qr-wrap" style="display:flex;flex-direction:column;gap:8px;justify-content:center">
-          <strong style="font-size:13px">Personal acquisition QR</strong>
-          <span style="font-size:12px">Not available — awaiting the approved personalised Adjust QR integration.</span>
-          <small>Public SHARE app-download links do not record Ambassador acquisition and are not shown as personal QR codes.</small>
+        <div class="v12-profile-summary-divider" aria-hidden="true"></div>
+        <div class="v12-profile-summary-status">
+          <span class="v12-profile-summary-label">PERSONAL ACQUISITION QR</span>
+          <strong>Pending Adjust integration</strong>
+          <small>Individual acquisition tracking will appear here once connected.</small>
         </div>
-      </div>
+      </aside>
     </div>
 
     ${ambassadorPerformanceCard()}
