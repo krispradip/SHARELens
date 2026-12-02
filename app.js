@@ -65,7 +65,7 @@ import { getUserContext } from "./services/userContextService.js";
 import { canAccessRoute } from "./services/rolePolicy.js";
 import { isCorporateApiMode, apiLogin, apiLogout, apiChangePassword, clearApiSession } from "./services/apiAuthClient.js";
 import {loadCoreData,resetCoreData} from "./services/coreDataClient.js";
-import {renderAdminIntegrations,renderAdminAudit,loadAdminOperations,clearAdminOperations,testAdminIntegration,setAdminIntegration,saveManualRouting,saveScoringPolicy} from "./pages/adminOpsPage.js";
+import {renderAdminIntegrations,renderAdminAudit,loadAdminOperations,clearAdminOperations,testAdminIntegration,setAdminIntegration,saveManualRouting,saveScoringPolicy,selectIntegrationConfig,saveIntegrationConfig} from "./pages/adminOpsPage.js";
 import {renderLeaderboardPage,renderLeaderboardCard} from "./pages/leaderboardPage.js";
 import {apiRequest} from "./services/apiAuthClient.js";
 import {renderAmbassadorManagementPage,loadAmbassadorManagement,createAmbassadorFromForm,changeAmbassadorStatus,editAmbassador,resetAmbassadorManagement} from "./pages/ambassadorManagementPage.js";
@@ -8563,6 +8563,8 @@ function filterV12Knowledge() {
 window.refreshAdminOps=()=>{if(currentRole==="admin"&&["integrations","audit-log"].includes(currentPage))renderCurrentPage();};
 window.s360TestIntegration=testAdminIntegration;
 window.s360SetIntegration=setAdminIntegration;
+window.s360SelectIntegrationConfig=selectIntegrationConfig;
+window.s360SaveIntegrationConfig=saveIntegrationConfig;
 window.s360SaveManualRouting=saveManualRouting;
 window.s360SaveScorePolicy=saveScoringPolicy;
 window.s360ReloadAdminOps=loadAdminOperations;
