@@ -1939,25 +1939,21 @@ export function renderManualTransactionV012() {
       "manual-transaction"
     )[0];
 
-  const validationDone =
-    Boolean(
-      recent?.data?.validationComplete
-    );
+  const validationDone = Boolean(recent);
 
-  const ticketReceived =
-    Boolean(
-      recent?.data?.oneViewTicketId
-    );
+  const ticketReceived = Boolean(recent?.crmReference || recent?.data?.oneViewTicketId);
 
-  const resolved =
-    recent?.status ===
-    "Closed / Resolved";
+  const resolved = recent?.status === "closed";
+  const routingState=recent?.deliveryState||"manual_attention";
+  const routingLabel={pending_crm:"Pending CRM",crm_processing:"Processing in CRM",crm_sent:"Sent to CRM",
+    fallback_pending:"Contact-centre email queued",fallback_processing:"Contact-centre email processing",
+    fallback_sent:"Contact-centre email delivered",manual_attention:"Awaiting routing configuration"}[routingState]||"Pending";
 
   return `
     ${pageHeading(
       "AMBASSADOR PROGRAM",
       "Manual Transaction",
-      "Submit a manual transaction request and track the resulting OneView case."
+      "Submit a manual transaction request. You can monitor the saved request and its CRM/contact-centre routing status."
     )}
 
     ${contextStrip()}
@@ -2046,11 +2042,11 @@ export function renderManualTransactionV012() {
           >
             <span class="v12-ticket-step-icon">2</span>
             <div>
-              <strong>OneView</strong>
-              <small>API payload submitted and ticket created</small>
+              <strong>${isCorporateApiMode?"CRM / Contact Centre":"OneView"}</strong>
+              <small>${isCorporateApiMode?"Routing requires the approved CRM or fallback email connector":"API payload submitted and ticket created"}</small>
             </div>
             <span class="v12-ticket-state">
-              ${ticketReceived ? "Ticket received" : "Waiting"}
+              ${isCorporateApiMode?routingLabel:ticketReceived ? "Ticket received" : "Waiting"}
             </span>
           </div>
 
@@ -2076,16 +2072,16 @@ export function renderManualTransactionV012() {
           id="manual-ticket-result"
           class="v12-ticket-result ${ticketReceived ? "visible" : ""}"
         >
-          <span>OneView Ticket</span>
+          <span>${isCorporateApiMode?"Manual Transaction Request":"OneView Ticket"}</span>
           <strong>
-            ${recent?.data?.oneViewTicketId || "Pending"}
+            ${isCorporateApiMode?(recent?.crmReference||recent?.submissionId||"Pending"):recent?.data?.oneViewTicketId || "Pending"}
           </strong>
         </div>
 
         ${
           recent &&
           ticketReceived &&
-          !resolved
+          !resolved && !isCorporateApiMode
             ? `
                 <div class="v12-flow-resolution-action">
                   <span>Ticket is open in OneView.</span>
