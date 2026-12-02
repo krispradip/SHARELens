@@ -744,17 +744,17 @@ export function renderProgrammeLeadHomeV012() {
         <div class="v12-management-mini-grid">
           <div>
             <span>Average score</span>
-            <strong>${d.servicePulseSummary.score}%</strong>
+            <strong>${d.servicePulseSummary.score==null?"Unavailable":d.servicePulseSummary.score+"%"}</strong>
           </div>
 
           <div>
             <span>Assessments</span>
-            <strong>${formatNumber(d.servicePulseSummary.assessments + getInteractionSnapshot(true).servicePulse)}</strong>
+            <strong>${formatNumber(d.servicePulseSummary.assessments||0)}</strong>
           </div>
 
           <div>
             <span>Compliant stores</span>
-            <strong>${d.servicePulseSummary.compliantStores}%</strong>
+            <strong>${d.servicePulseSummary.compliantStores==null?"Unavailable":d.servicePulseSummary.compliantStores+"%"}</strong>
           </div>
         </div>
       </section>
@@ -869,7 +869,7 @@ function attentionSummaryGrid(
   const belowSales =
     ambassadors.filter(
       item =>
-        item.salesPenetration <
+        item.salesPenetration != null && item.salesPenetration <
         MANAGEMENT_TARGETS
           .salesPenetration
     ).length;
@@ -877,7 +877,7 @@ function attentionSummaryGrid(
   const belowPulse =
     ambassadors.filter(
       item =>
-        item.servicePulse <
+        item.servicePulse != null && item.servicePulse <
         MANAGEMENT_TARGETS
           .servicePulse
     ).length;
@@ -885,7 +885,7 @@ function attentionSummaryGrid(
   const overdueTraining =
     ambassadors.filter(
       item =>
-        item.trainingCompletion <
+        item.trainingCompletion != null && item.trainingCompletion <
         MANAGEMENT_TARGETS
           .trainingCompletion
     ).length;
@@ -2037,7 +2037,7 @@ export function renderManagementSubmissionsV012(
 
                 <strong>
                   ${formatNumber(
-                    isCorporateApiMode ? (nativeByType[item.type] || 0) : item.total * multiplier + (nativeByType[item.type] || 0)
+                    isCorporateApiMode ? (item.total || 0) : item.total * multiplier + (nativeByType[item.type] || 0)
                   )}
                 </strong>
 
@@ -2097,8 +2097,8 @@ export function renderManagementRecognitionV012() {
                   </div>
 
                   <div>
-                    <span>${isCorporateApiMode?"Recorded engagements":"Performance"}</span>
-                    <strong>${item.performance??"Unavailable"}${isCorporateApiMode?"":"%"}</strong>
+                    <span>${isCorporateApiMode?"Ambassador Performance Score":"Performance"}</span>
+                    <strong>${item.performance==null?"Unavailable":item.performance+"%"}</strong>
                   </div>
 
                   <div>
