@@ -27,7 +27,7 @@ import {
   participateInCampaignFormV012,
   reactToBroadcastFormV012,
   initializeV12Motion
-} from "./pages/ambassadorPages.js?v=0.14.4-service-pulse-report";
+} from "./pages/ambassadorPages.js?v=0.14.5-compact-header";
 
 import {
   renderBULeadHomeV012,
@@ -81,7 +81,7 @@ const app = document.getElementById("app");
    BUILD
 ========================================================= */
 
-const APP_VERSION = "0.14.4";
+const APP_VERSION = "0.14.5";
 const APP_BUILD_DATE = "02 Dec 2026";
 
 const SHARE_POINT_AED_VALUE = 0.10;
