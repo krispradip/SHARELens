@@ -73,7 +73,7 @@ export async function loadCoreData(user){
   MANAGEMENT_AMBASSADORS.push(...(core.ambassadors||[]).map(a=>({
     id:a.id,name:a.display_name||a.share_ambassador_id,staffId:a.share_ambassador_id,
     bu:a.business_unit,brand:a.brand,store:a.store,country:a.country,
-    lastLogin:a.last_login_at||"",activity:"Unknown",sharePerformance:null,ambassadorPerformance:null,
+    lastLogin:a.last_login_at||"",activity:a.last_login_at && Date.now()-new Date(a.last_login_at).getTime()<=60*86400000?"Active":"Needs inactivity review",sharePerformance:null,ambassadorPerformance:null,
     acquisition:null,salesPenetration:null,servicePulse:null,trainingCompletion:null,knowledgeScore:null
   })));
   MANAGEMENT_SUBMISSIONS.splice(0,MANAGEMENT_SUBMISSIONS.length);
@@ -84,7 +84,41 @@ export async function loadCoreData(user){
     type:label,total:metrics.submissions?.[key]||0,thisMonth:metrics.submissions?.[key]||0,
     awaitingReview:null,source:"SHARE Service360"
   });
+  // Construct organisation dashboards from authenticated, scope-filtered API records.
+  const people=core.ambassadors||[];
+  const recentlyActive=a=>a.last_login_at&&Date.now()-new Date(a.last_login_at).getTime()<=60*86400000;
+  const activeRate=rows=>rows.length?Math.round(1000*rows.filter(recentlyActive).length/rows.length)/10:null;
+  const grouping=key=>{
+    const by=new Map();
+    for(const a of people){
+      const label=a[key]||"Unassigned";
+      if(!by.has(label))by.set(label,[]);
+      by.get(label).push(a);
+    }
+    return [...by].map(([name,rows])=>({
+      name,ambassadors:rows.length,activeRate:activeRate(rows),
+      sharePerformance:null,ambassadorPerformance:null,salesPenetration:null,servicePulse:null
+    })).sort((a,b)=>a.name.localeCompare(b.name));
+  };
+  BU_LEAD_DASHBOARD.brands=grouping("brand");
+  PROGRAMME_LEAD_DASHBOARD.businessUnits=grouping("business_unit");
+  for(const model of [BU_LEAD_DASHBOARD,PROGRAMME_LEAD_DASHBOARD]){
+    model.activeAmbassadors=people.filter(recentlyActive).length;
+    model.activeRate=activeRate(people);
+  }
+  const pulseScores=(core.submissions||[]).filter(x=>x.type==="service-pulse")
+    .map(x=>Number(x.data?.score)).filter(x=>Number.isFinite(x)&&x>=0&&x<=100);
+  const averagePulse=pulseScores.length?Math.round(10*pulseScores.reduce((a,b)=>a+b,0)/pulseScores.length)/10:null;
+  for(const model of [BU_LEAD_DASHBOARD,PROGRAMME_LEAD_DASHBOARD])model.servicePulse=averagePulse;
+  PROGRAMME_LEAD_DASHBOARD.servicePulseSummary.score=averagePulse;
+  PROGRAMME_LEAD_DASHBOARD.servicePulseSummary.assessments=pulseScores.length;
   MANAGEMENT_ONBOARDING.splice(0,MANAGEMENT_ONBOARDING.length);
+  MANAGEMENT_ONBOARDING.push(...people.map(a=>({
+    id:a.id,name:a.display_name||a.share_ambassador_id,brand:a.brand,store:a.store,
+    account:"Created",firstLogin:a.last_login_at?"Complete":"Pending",
+    training:"Integration pending",knowledge:"Integration pending",personalQr:"Integration pending",
+    status:a.last_login_at?"Active":"Awaiting first login"
+  })));
   MANAGEMENT_KNOWLEDGE_CHECKS.splice(0,MANAGEMENT_KNOWLEDGE_CHECKS.length);
   MANAGEMENT_RECOGNITION.splice(0,MANAGEMENT_RECOGNITION.length);
   for(const item of ranks.items||[])MANAGEMENT_RECOGNITION.push({
