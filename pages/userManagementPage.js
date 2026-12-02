@@ -85,11 +85,15 @@ export async function editLeadUser(id){
     const name=prompt("Full name",u.display_name);if(name===null)return;
     const role=prompt("Role (service = Programme Lead; manager = BU Lead)",u.role);if(role===null)return;
     const status=prompt("Status (active/inactive)",u.status);if(status===null)return;
-    const fields=["country","business_unit","brand","store"];
-    const changed={};
-    for(const field of fields){
-      const value=prompt("Assigned "+field+" (* = all)",scope[field]||"*");if(value===null)return;
-      changed[field]=value.trim();
+    const changed=role.trim()==="service"
+      ? {country:"*",business_unit:"SHARE",brand:"SHARE",store:"*"}
+      : {};
+    if(role.trim()!=="service"){
+      const fields=["country","business_unit","brand","store"];
+      for(const field of fields){
+        const value=prompt("Assigned "+field+" (* = all)",scope[field]||"*");if(value===null)return;
+        changed[field]=value.trim();
+      }
     }
     await apiRequest("/api/users/"+encodeURIComponent(id),{method:"PATCH",body:{
       display_name:name.trim(),role:role.trim(),status:status.trim(),scopes:[changed]
