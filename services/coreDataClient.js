@@ -17,9 +17,9 @@ function applyNumbers(payload){
   const submissions=payload.submissions||{};
   const campaigns=payload.communications?.campaign||{assigned:0,responses:0};
   const broadcasts=payload.communications?.broadcast||{assigned:0,responses:0};
-  AMBASSADOR_PERFORMANCE.campaignParticipation.available=campaigns.assigned;
+  AMBASSADOR_PERFORMANCE.campaignParticipation.available=0;
   AMBASSADOR_PERFORMANCE.campaignParticipation.participated=0; // saved responses counted from actual submissions
-  AMBASSADOR_PERFORMANCE.broadcastAcknowledgement.sent=broadcasts.assigned;
+  AMBASSADOR_PERFORMANCE.broadcastAcknowledgement.sent=0;
   AMBASSADOR_PERFORMANCE.broadcastAcknowledgement.acknowledged=0;
   AMBASSADOR_PERFORMANCE.feedbackSuggestions.baselineFeedback=0;
   AMBASSADOR_PERFORMANCE.feedbackSuggestions.baselineSuggestions=0;
