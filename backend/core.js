@@ -56,7 +56,7 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
       null;
     const items=submissions.rows.filter(x=>allow.has(String(x.ambassador_id))).slice(0,listLimit);
     const communicationItems=comms.rows.filter(c=>actor.role!=="ambassador"||myCommunicationIds.has(String(c.id))).map(c=>legacyComm(c,c.participated,c.sent));
-    return json(res,200,{user:actor,ambassador:own,submissions:items.map(x=>({
+    return json(res,200,{user:actor,ambassador:own,ambassadors:visible,submissions:items.map(x=>({
       submissionId:x.id,type:x.form_key,status:x.status,createdAt:x.received_at,activityAt:x.activity_at,
       context:{userId:x.user_id,staffId:x.share_ambassador_id,shareId:x.share_ambassador_id,country:x.country,businessUnit:x.business_unit,brand:x.brand,store:x.store},
       data:x.answers
