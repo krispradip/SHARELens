@@ -223,12 +223,22 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
     const q=await pool.query("SELECT * FROM s360_integrations ORDER BY integration_key");
     return json(res,200,{items:q.rows});
   }
+  const integrationTest=/^\/api\/core\/admin\/integrations\/(gravity-sales|adjust-acquisition|knowledge-s3)\/test$/.exec(path);
+  if(integrationTest&&method==="POST"){
+    if(actor.role!=="admin")throw fail(403,"Admin only");
+    const key=integrationTest[1];
+    // No fabricated success. These providers remain pending external activation.
+    const status={integration:key,connected:false,reason:"external_integration_pending"};
+    await pool.query("INSERT INTO s360_audit(actor_user_id,action,subject_user_id,details) VALUES($1,'integration.test',$1,$2)",
+      [actor.id,JSON.stringify(status)]);
+    return json(res,200,status);
+  }
   if(path==="/api/core/admin/integrations"&&method==="PATCH"){
     if(actor.role!=="admin")throw fail(403,"Admin only");
     const d=await body(req);
     if(!["gravity-sales","adjust-acquisition","knowledge-s3"].includes(d.integration_key)||typeof d.enabled!=="boolean")throw fail(400,"Invalid integration setting");
     const q=await pool.query("UPDATE s360_integrations SET enabled=$1,mode=$2,changed_by=$3,changed_at=now() WHERE integration_key=$4 RETURNING *",
-      [d.enabled,d.enabled?"configured":"disabled",actor.id,d.integration_key]);
+      [d.enabled,d.enabled?"not_configured":"disabled",actor.id,d.integration_key]);
     return json(res,200,{item:q.rows[0],notice:"Configuration registry updated. This does not create upstream connectivity."});
   }
   if(path==="/api/core/admin/settings"&&method==="GET"){
