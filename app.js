@@ -65,6 +65,7 @@ import { getUserContext } from "./services/userContextService.js";
 import { canAccessRoute } from "./services/rolePolicy.js";
 import { isCorporateApiMode, apiLogin, apiLogout, apiChangePassword, clearApiSession } from "./services/apiAuthClient.js";
 import {loadCoreData,resetCoreData} from "./services/coreDataClient.js";
+import {renderAdminIntegrations,renderAdminAudit,loadAdminOperations,clearAdminOperations,testAdminIntegration,setAdminIntegration} from "./pages/adminOpsPage.js";
 import {apiRequest} from "./services/apiAuthClient.js";
 import {renderAmbassadorManagementPage,loadAmbassadorManagement,createAmbassadorFromForm,changeAmbassadorStatus,resetAmbassadorManagement} from "./pages/ambassadorManagementPage.js";
 import {renderUserManagementPage,loadUserManagement,createLeadAccount,resetLeadPassword,clearUserManagement} from "./pages/userManagementPage.js";
@@ -1703,6 +1704,7 @@ async function signOut() {
   if(isCorporateApiMode){try{await apiLogout();}catch{clearApiSession();}}
   authenticatedUser=null;
   resetCoreData();
+  clearAdminOperations();
   resetAmbassadorManagement();
   clearUserManagement();
   location.reload();
@@ -8077,7 +8079,7 @@ function renderCurrentPage() {
         adminHome,
 
       integrations:
-        integrationsPage,
+        isCorporateApiMode ? renderAdminIntegrations : integrationsPage,
 
       "knowledge-sources":
         () => `
@@ -8134,12 +8136,8 @@ function renderCurrentPage() {
           acquisitionPage(true),
 
       "audit-log":
-        () =>
-          genericRolePage(
-            "PLATFORM",
-            "Audit Log",
-            "Review platform activity."
-          )
+        isCorporateApiMode ? renderAdminAudit : () => genericRolePage(
+            "PLATFORM","Audit Log","Review platform activity.")
 
     };
 
@@ -8153,6 +8151,10 @@ function renderCurrentPage() {
 
 
   renderShell(content);
+
+  if(isCorporateApiMode&&currentRole==="admin"&&["integrations","audit-log"].includes(currentPage)){
+    if(!window.s360AdminOpsLoaded){window.s360AdminOpsLoaded=true;loadAdminOperations();}
+  }else{window.s360AdminOpsLoaded=false;}
 
   if (isCorporateApiMode && currentPage==="ambassador-management") {
     if(!window.s360ManagementLoaded){window.s360ManagementLoaded=true;loadAmbassadorManagement();}
@@ -8540,6 +8542,11 @@ function filterV12Knowledge() {
 /* =========================================================
    GLOBAL FUNCTIONS
 ========================================================= */
+
+window.refreshAdminOps=()=>{if(currentRole==="admin"&&["integrations","audit-log"].includes(currentPage))renderCurrentPage();};
+window.s360TestIntegration=testAdminIntegration;
+window.s360SetIntegration=setAdminIntegration;
+window.s360ReloadAdminOps=loadAdminOperations;
 
 window.signIn =
   signIn;
