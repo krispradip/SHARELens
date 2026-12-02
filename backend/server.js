@@ -271,7 +271,11 @@ async function handler(req,res){
       return {submission:sub};
     }));
   }
-  if(await handleCore({req,res,url,path,actor,pool,json,body,fail,audit}))return;
+  if(path.startsWith("/api/core/")){
+    const handled=await handleCore({req,res,url,path,actor,pool,json,body,fail,audit});
+    if(handled===false)return json(res,404,{error:"Not found"});
+    return;
+  }
   if(path==="/api/ambassadors"&&req.method==="GET"){
     const scopes=await getScopes(pool,actor);
     const q=await pool.query(`SELECT a.*,u.display_name,u.login,u.status FROM s360_ambassadors a
