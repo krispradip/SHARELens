@@ -93,9 +93,9 @@ export async function loadCoreData(user){
   const rate=(rows)=>{const sent=rows.reduce((sum,x)=>sum+(x.sent||0),0);
     const replies=rows.reduce((sum,x)=>sum+(x.participated||0),0);
     return sent?Math.round(100*replies/sent):null;};
-  BU_LEAD_DASHBOARD.campaignSummary={active:campaignRows.length,participationRate:rate(campaignRows),
-    broadcasts:broadcasts.length,acknowledgementRate:rate(broadcasts)};
-  PROGRAMME_LEAD_DASHBOARD.campaignSummary={active:campaignRows.length,participationRate:rate(campaignRows),
+  BU_LEAD_DASHBOARD.campaignSummary={active:0,participationRate:rate(campaignRows),
+    broadcasts:0,acknowledgementRate:rate(broadcasts)};
+  PROGRAMME_LEAD_DASHBOARD.campaignSummary={active:0,participationRate:rate(campaignRows),
     submissions:metrics.communications?.campaign?.responses||0,participatingStores:null};
     MANAGEMENT_TRAINING.onlineCourses.splice(0,MANAGEMENT_TRAINING.onlineCourses.length);
   MANAGEMENT_TRAINING.physicalSessions.splice(0,MANAGEMENT_TRAINING.physicalSessions.length);
