@@ -69,7 +69,7 @@ import {renderAdminIntegrations,renderAdminAudit,loadAdminOperations,clearAdminO
 import {renderLeaderboardPage,renderLeaderboardCard} from "./pages/leaderboardPage.js";
 import {apiRequest} from "./services/apiAuthClient.js";
 import {renderAmbassadorManagementPage,loadAmbassadorManagement,createAmbassadorFromForm,changeAmbassadorStatus,editAmbassador,resetAmbassadorManagement,toggleTenantName,resetAmbassadorPassword} from "./pages/ambassadorManagementPage.js";
-import {renderUserManagementPage,loadUserManagement,createLeadAccount,resetLeadPassword,editLeadUser,clearUserManagement} from "./pages/userManagementPage.js";
+import {renderUserManagementPage,loadUserManagement,createLeadAccount,resetLeadPassword,editLeadUser,clearUserManagement,toggleLeadRoleFields} from "./pages/userManagementPage.js";
 import { getAmbassadorScoreSnapshotV012 } from "./services/ambassadorScoreService.js";
 
 const app = document.getElementById("app");
@@ -8641,6 +8641,7 @@ window.s360ToggleTenantName=toggleTenantName;
 window.s360ResetAmbassadorPassword=resetAmbassadorPassword;
 window.s360EditLead=editLeadUser;
 window.createLeadAccount=createLeadAccount;
+window.s360LeadRoleChanged=toggleLeadRoleFields;
 window.resetLeadPassword=resetLeadPassword;
 window.refreshUserManagementPage=()=>{if(window.s360UsersLoaded){renderShell(renderUserManagementPage());}};
 window.refreshAmbassadorManagementPage=()=>{if(window.s360ManagementLoaded){renderShell(renderAmbassadorManagementPage());}};
