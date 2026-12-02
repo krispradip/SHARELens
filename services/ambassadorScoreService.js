@@ -55,7 +55,7 @@ export function getAmbassadorScoreSnapshotV012(){
     (campaignAttainment+acknowledgementAttainment+feedbackSuggestionAttainment+wallAttainment)/4:null;
   const ambassadorScoreDecimals=ambassadorPerformanceScore===null?0:
     Number.isInteger(ambassadorPerformanceScore)?0:1;
-  return {counts,threshold,combinedProgress,campaignRate,acknowledgementRate,
+  return {counts,threshold,combinedProgress,campaignRate,acknowledgementRate,scoringPolicy:policy,
     campaignAvailable,campaignParticipated,broadcastsSent,broadcastsAcknowledged,
     wallSubmitted,wallRate,campaignAttainment,acknowledgementAttainment,
     feedbackSuggestionAttainment,wallAttainment,ambassadorPerformanceScore,
