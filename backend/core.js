@@ -12,10 +12,10 @@ async function scopesFor(pool,actor) {
 async function visibleAmbassadors(pool,actor) {
   const scopes=await scopesFor(pool,actor);
   if(actor.role==="ambassador"){
-    const own=await pool.query("SELECT * FROM s360_ambassadors WHERE user_id=$1",[actor.id]);
+    const own=await pool.query("SELECT a.*,u.display_name,u.last_login_at FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id WHERE a.user_id=$1",[actor.id]);
     return own.rows;
   }
-  const q=await pool.query("SELECT * FROM s360_ambassadors ORDER BY created_at DESC LIMIT 10000");
+  const q=await pool.query("SELECT a.*,u.display_name,u.last_login_at FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 10000");
   return hasRole(actor,"admin","service")?q.rows:q.rows.filter(a=>matchesScope(scopes,a));
 }
 async function accessibleIds(pool,actor){
@@ -189,7 +189,7 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
     const own=all.find(a=>a.user_id===actor.id);
     let visible=all;
     if(actor.role==="ambassador"){
-      const q=await pool.query("SELECT * FROM s360_ambassadors WHERE business_unit=$1",[own?.business_unit||""]);
+      const q=await pool.query("SELECT a.*,u.display_name,u.last_login_at FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id WHERE a.business_unit=$1",[own?.business_unit||""]);
       visible=q.rows;
     }
     const ids=visible.map(a=>a.id);
