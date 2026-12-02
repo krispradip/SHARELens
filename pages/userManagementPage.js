@@ -4,15 +4,51 @@ const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replac
 export function renderUserManagementPage(){
   return `<section class="page-heading"><span class="section-label">IDENTITY & ACCESS</span><h1>Users & Access</h1>
   <p>Create Programme Lead and BU Lead logins, and reset credentials. Ambassador accounts are managed separately.</p></section>
-  <section class="dashboard-card"><h3>Create Lead Account</h3>
+  <section class="dashboard-card"><h3>Create User</h3>
     <form id="s360-create-user-form" onsubmit="createLeadAccount(event)">
       <div class="s360-profile-grid">
-      ${[["display_name","Full name"],["login","Login username"],["password","Initial password (12+ characters)"],["country","Country"],["business_unit","Business Unit"],["brand","Brand"],["store","Store"]].map(([key,label])=>`
-      <label class="s360-form-field">${label}<input name="${key}" ${key==="password"?'type="password" minlength="12" autocomplete="new-password"':'type="text"'} required maxlength="120"></label>`).join("")}
-      <label class="s360-form-field">Role<select name="role" required><option value="service">Programme Lead</option><option value="manager">BU Lead</option></select></label>
+        <label class="s360-form-field">Role
+          <select name="role" id="s360-lead-role" onchange="s360LeadRoleChanged()" required>
+            <option value="service">Programme Lead</option>
+            <option value="manager">BU Lead</option>
+          </select>
+        </label>
+        <label class="s360-form-field">Full name<input name="display_name" required maxlength="120"></label>
+        <label class="s360-form-field">Login username<input name="login" autocomplete="username" required maxlength="120"></label>
+        <label class="s360-form-field">Temporary password (12+ characters)<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label>
       </div>
-      <p>Use * for a scope field that covers all values. A Programme Lead may cover the whole programme.</p>
-      <button type="submit" class="primary-button">Create User</button>
+      <div id="s360-programme-lead-scope">
+        <p><strong>Programme:</strong> SHARE &nbsp; · &nbsp; <strong>Brand:</strong> SHARE &nbsp; · &nbsp; <strong>Country coverage:</strong> All countries</p>
+        <p class="s360-muted">These values are assigned automatically to Programme Leads.</p>
+      </div>
+      <div id="s360-bu-lead-scope" hidden>
+        <h4>BU Lead access scope</h4>
+        <div class="s360-profile-grid">
+          <label class="s360-form-field">Country<select name="country" disabled required>
+            <option value="">Select country</option>
+            <option value="UAE">United Arab Emirates</option>
+            <option value="Saudi Arabia">Saudi Arabia</option>
+            <option value="Oman">Oman</option>
+            <option value="Bahrain">Bahrain</option>
+            <option value="Kuwait">Kuwait</option>
+            <option value="Qatar">Qatar</option>
+            <option value="Egypt">Egypt</option>
+            <option value="*">All countries</option>
+          </select></label>
+          <label class="s360-form-field">Business Unit<select name="business_unit" disabled required>
+            <option value="">Select business unit</option>
+            <option value="Shopping Malls">Shopping Malls</option>
+            <option value="Carrefour">Carrefour</option>
+            <option value="Entertainment">Entertainment</option>
+            <option value="Lifestyle">Lifestyle</option>
+            <option value="Tenant">Tenant</option>
+          </select></label>
+          <label class="s360-form-field">Brand<input name="brand" disabled required maxlength="120" placeholder="Assigned brand, or * for all"></label>
+          <label class="s360-form-field">Store / Mall Location<input name="store" disabled required maxlength="120" placeholder="Location, or * for all"></label>
+        </div>
+      </div>
+      <p class="s360-muted">Users must change their temporary password when they first sign in.</p>
+      <div class="s360-form-actions"><button type="submit" class="primary-button s360-compact-button">Create User</button></div>
     </form></section>
   <section class="dashboard-card" style="margin-top:18px"><h3>Existing Users</h3><p id="s360-users-message" role="status">${esc(message)}</p>
    <div style="overflow-x:auto"><table class="s360-management-table"><thead><tr><th>Name</th><th>Login</th><th>Role</th><th>Status</th><th>Reset</th></tr></thead><tbody>
@@ -25,9 +61,9 @@ export async function loadUserManagement(){
 }
 export async function createLeadAccount(event){
  event.preventDefault();const form=event.currentTarget;const d=Object.fromEntries(new FormData(form).entries());
- const scope={country:d.country,business_unit:d.business_unit,brand:d.brand,store:d.store};
+ const scope=d.role==="service"?{country:"*",business_unit:"SHARE",brand:"SHARE",store:"*"}:{country:d.country,business_unit:d.business_unit,brand:d.brand,store:d.store};
  const body={login:d.login,display_name:d.display_name,password:d.password,role:d.role,scopes:[scope]};
- try{await apiRequest("/api/users",{method:"POST",body});form.reset();await loadUserManagement();}
+ try{await apiRequest("/api/users",{method:"POST",body});form.reset();toggleLeadRoleFields();await loadUserManagement();}
  catch(e){const node=document.getElementById("s360-users-message");if(node)node.textContent=e.message;}
 }
 export async function resetLeadPassword(id){
@@ -60,4 +96,15 @@ export async function editLeadUser(id){
     }});
     await loadUserManagement();
   }catch(error){alert(error.message);}
+}
+
+export function toggleLeadRoleFields(){
+  const role=document.getElementById("s360-lead-role")?.value;
+  const programme=document.getElementById("s360-programme-lead-scope");
+  const bu=document.getElementById("s360-bu-lead-scope");
+  if(programme)programme.hidden=role!=="service";
+  if(bu){
+    bu.hidden=role!=="manager";
+    bu.querySelectorAll("input,select").forEach(input=>{input.disabled=role!=="manager";});
+  }
 }
