@@ -5,7 +5,7 @@ import http from "node:http";
 import {randomBytes, createHash, timingSafeEqual} from "node:crypto";
 import argon2 from "argon2";
 import pg from "pg";
-import {handleCore} from "./core.js";
+import {handleCore,visibleAmbassadorIds} from "./core.js";
 import {canManageAmbassadors,mayReadAmbassador,mayManageAmbassador,matchesScope} from "./access.js";
 
 const pool = new pg.Pool({connectionString:process.env.DATABASE_URL,
@@ -323,12 +323,13 @@ async function handler(req,res){
     return json(res,200,{item:updated});
   }
   if(path==="/api/submissions"&&req.method==="GET"){
-    const scopes=await getScopes(pool,actor);
+    const ids=await visibleAmbassadorIds(pool,actor);
     const result=await pool.query(`SELECT s.id,s.form_key,s.form_version,s.status,s.answers,s.activity_at,s.received_at,
         s.country,s.business_unit,s.brand,s.store,s.ambassador_id,a.share_ambassador_id,a.user_id
       FROM s360_submissions s JOIN s360_ambassadors a ON a.id=s.ambassador_id
-      ORDER BY s.activity_at DESC LIMIT 500`);
-    return json(res,200,{items:result.rows.filter(item=>mayReadAmbassador(actor,scopes,item))});
+      WHERE s.ambassador_id=ANY($1::uuid[])
+      ORDER BY s.activity_at DESC LIMIT 500`,[ids]);
+    return json(res,200,{items:result.rows});
   }
   if(path==="/api/submissions"&&req.method==="POST"){
     if(actor.role!=="ambassador")throw fail(403,"Only Ambassador accounts can submit programme forms");
@@ -363,10 +364,11 @@ async function handler(req,res){
     return;
   }
   if(path==="/api/ambassadors"&&req.method==="GET"){
-    const scopes=await getScopes(pool,actor);
+    const ids=await visibleAmbassadorIds(pool,actor);
     const q=await pool.query(`SELECT a.*,u.display_name,u.login,u.status FROM s360_ambassadors a
-      JOIN s360_users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 500`);
-    return json(res,200,{items:q.rows.filter(a=>mayReadAmbassador(actor,scopes,a))});
+      JOIN s360_users u ON u.id=a.user_id WHERE a.id=ANY($1::uuid[])
+      ORDER BY a.created_at DESC LIMIT 500`,[ids]);
+    return json(res,200,{items:q.rows});
   }
   if(path==="/api/ambassadors"&&req.method==="POST"){
     if(!canManageAmbassadors(actor.role))throw fail(403,"Permission denied");
