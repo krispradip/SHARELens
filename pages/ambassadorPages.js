@@ -301,11 +301,8 @@ export function initializeV12Motion() {
 
   numberNodes.forEach(node => {
 
-    const target =
-      Number(
-        node.dataset.countTo ||
-        0
-      );
+    if (node.dataset.countTo === "") return;
+    const target = Number(node.dataset.countTo);
 
     const decimals =
       Number(
@@ -790,7 +787,7 @@ export function renderAmbassadorHomeV012() {
   const metrics = Object.values(AMBASSADOR_KPIS);
 
   const gapActions = metrics
-    .filter(metric => Number(metric.actual) < Number(metric.target))
+    .filter(metric => metric.actual != null && metric.target != null && Number(metric.actual) < Number(metric.target))
     .map(metric => {
       const action = NEXT_BEST_ACTIONS.find(item => item.kpi === metric.key);
       if (!action) return "";
@@ -863,7 +860,7 @@ export function renderAmbassadorHomeV012() {
 
         ${gapActions || `
           <div class="v12-empty-state">
-            All four primary KPIs are currently at or above target.
+            ${metrics.some(metric => metric.actual == null) ? "Some performance indicators are awaiting their approved data sources." : "All four primary KPIs are currently at or above target."}
           </div>
         `}
       </section>
@@ -1093,7 +1090,7 @@ export function renderCommunicationsV012() {
   const ordered =
     [
       ...getPublishedCommunicationsForAmbassador(getUserContext("ambassador")),
-      ...COMMUNICATIONS
+      ...(isCorporateApiMode ? [] : COMMUNICATIONS)
     ]
       .filter(item =>
         selectedCommunicationType === "all" ||
@@ -1123,7 +1120,7 @@ export function renderCommunicationsV012() {
 
     <div class="v12-comms-score-summary" role="status">
       <span>Broadcast acknowledged: <strong>${livePerformance.broadcastsAcknowledged} of ${livePerformance.broadcastsSent}</strong></span>
-      <span>Ambassador Performance: <strong>${livePerformance.ambassadorScoreDisplay}%</strong></span>
+      <span>Ambassador Performance: <strong>${livePerformance.ambassadorScoreDisplay}${livePerformance.ambassadorPerformanceScore===null?"":"%"}</strong></span>
     </div>
 
     <div class="v12-comms-filter-row" role="group" aria-label="Filter communications">
