@@ -23,7 +23,7 @@ export async function runMigrations(){
       filename text PRIMARY KEY,checksum text NOT NULL,
       applied_at timestamptz NOT NULL DEFAULT now()
     )`);
-    const names=(await readdir(folder)).filter(x=>/^\d{3,4}_[a-z0-9_-]+\.sql$/.test(x)).sort();
+    const names=(await readdir(folder)).filter(x=>/^\d{3,4}_[a-z0-9_-]+\.sql$/.test(x)).sort((a,b)=>Number(a.split("_")[0])-Number(b.split("_")[0]));
     if(!names.length)throw new Error("No SQL migrations found");
     for(const name of names){
       const sql=await readFile(new URL(name,folder),"utf8");
