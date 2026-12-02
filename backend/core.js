@@ -137,7 +137,7 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
         VALUES($1,$2,$3) ON CONFLICT(communication_id,ambassador_id) DO UPDATE SET
         response_type=excluded.response_type,response_at=now() RETURNING id,response_at,response_type`,[reply[1],own.id,response]);
       const form=kind==="campaign"?"campaign-participation":"broadcast-acknowledgement";
-      const answers={communicationId:reply[1],...(kind==="campaign"?{response:short(data.response,4000)}:{reaction:response})};
+      const answers={communicationId:reply[1],...(kind==="campaign"?{response:short(data.response,4000)}:{reaction:response==="thumbs_down"?"down":"up"})};
       if(!existing.rowCount){
         const saved=await client.query(`INSERT INTO s360_submissions
           (form_key,ambassador_id,created_by,activity_at,answers,country,business_unit,brand,store)
