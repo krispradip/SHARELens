@@ -32,6 +32,15 @@ function audienceOK(audience, ambassador) {
   // Never silently target "Selected Brand" or "Selected Store" without a selected value.
   return false;
 }
+async function communicationStats(pool,ids){
+  const result=await pool.query(`SELECT a.communication_id,count(DISTINCT a.ambassador_id)::int AS sent,
+    count(DISTINCT r.ambassador_id)::int AS participated
+    FROM s360_communication_audience a
+    LEFT JOIN s360_communication_responses r ON r.communication_id=a.communication_id AND r.ambassador_id=a.ambassador_id
+    WHERE a.ambassador_id=ANY($1::uuid[])
+    GROUP BY a.communication_id`,[ids]);
+  return new Map(result.rows.map(x=>[String(x.communication_id),x]));
+}
 function legacyComm(c,participated=0,sent=0) {
   return {id:c.id,type:c.kind==="campaign"?"Campaign":"Broadcast",title:c.title,
     message:c.body,createdAt:c.created_at,status:c.status==="published"?"Live":c.status,
@@ -59,7 +68,12 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
       idsToSet((await pool.query("SELECT communication_id FROM s360_communication_audience WHERE ambassador_id=$1",[own?.id||null])).rows.map(x=>x.communication_id)):
       null;
     const items=submissions.rows.filter(x=>allow.has(String(x.ambassador_id))).slice(0,listLimit);
-    const communicationItems=comms.rows.filter(c=>actor.role!=="ambassador"||myCommunicationIds.has(String(c.id))).map(c=>legacyComm(c,c.participated,c.sent));
+    const scopedCommunicationStats=await communicationStats(pool,ids);
+    const communicationItems=comms.rows.filter(c=>actor.role==="ambassador"
+      ? myCommunicationIds.has(String(c.id))
+      : hasRole(actor,"admin","service")||scopedCommunicationStats.has(String(c.id))||c.created_by===actor.id)
+      .map(c=>{const stat=scopedCommunicationStats.get(String(c.id))||{sent:0,participated:0};
+        return legacyComm(c,stat.participated,stat.sent);});
     return json(res,200,{user:actor,ambassador:own,ambassadors:visible,submissions:items.map(x=>({
       submissionId:x.id,type:x.form_key,status:x.status,createdAt:x.received_at,activityAt:x.activity_at,
       context:{userId:x.user_id,staffId:x.share_ambassador_id,shareId:x.share_ambassador_id,country:x.country,businessUnit:x.business_unit,brand:x.brand,store:x.store},
@@ -67,17 +81,14 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
     })),communications:communicationItems,training:training.rows});
   }
   if(path==="/api/core/communications"&&method==="GET"){
-    const all=await pool.query("SELECT c.*,count(distinct a.ambassador_id)::int AS sent,count(distinct r.ambassador_id)::int AS participated FROM s360_communications c LEFT JOIN s360_communication_audience a ON a.communication_id=c.id LEFT JOIN s360_communication_responses r ON r.communication_id=c.id GROUP BY c.id ORDER BY c.created_at DESC LIMIT 1000");
-    if(actor.role==="ambassador"){
-      const own=(await visibleAmbassadors(pool,actor))[0];
-      if(!own)return json(res,200,{items:[]});
-      const ids=idsToSet((await pool.query("SELECT communication_id FROM s360_communication_audience WHERE ambassador_id=$1",[own.id])).rows.map(x=>x.communication_id));
-      return json(res,200,{items:all.rows.filter(x=>ids.has(String(x.id))).map(x=>legacyComm(x,x.participated,x.sent))});
-    }
+    const all=await pool.query("SELECT * FROM s360_communications ORDER BY created_at DESC LIMIT 1000");
     const visible=await accessibleIds(pool,actor);
-    const cids=idsToSet((await pool.query("SELECT DISTINCT communication_id FROM s360_communication_audience WHERE ambassador_id=ANY($1::uuid[])",[visible])).rows.map(x=>x.communication_id));
-    const rows=all.rows.filter(x=>hasRole(actor,"admin","service")||x.created_by===actor.id||cids.has(String(x.id)));
-    return json(res,200,{items:rows.map(x=>legacyComm(x,x.participated,x.sent))});
+    const stats=await communicationStats(pool,visible);
+    const items=all.rows.filter(c=>hasRole(actor,"admin","service")
+      ||stats.has(String(c.id))||(actor.role!=="ambassador"&&c.created_by===actor.id))
+      .map(c=>{const row=stats.get(String(c.id))||{sent:0,participated:0};
+        return legacyComm(c,row.participated,row.sent);});
+    return json(res,200,{items});
   }
   if(path==="/api/core/communications"&&method==="POST"){
     if(!hasRole(actor,"admin","service","manager"))throw fail(403,"Permission denied");
