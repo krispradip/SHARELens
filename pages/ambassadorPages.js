@@ -14,6 +14,7 @@ import {
 } from "../data/platformData.js";
 
 import { getUserContext } from "../services/userContextService.js";
+import { apiRequest, isCorporateApiMode } from "../services/apiAuthClient.js";
 import { getAmbassadorScoreSnapshotV012 } from "../services/ambassadorScoreService.js";
 import {
   getPublishedCommunicationsForAmbassador
@@ -2487,6 +2488,7 @@ export function submitPhysicalTrainingFormV012() {
 ========================================================= */
 
 export function renderKnowledgeV012() {
+  if (isCorporateApiMode) queueMicrotask(loadCorporateKnowledgeV012);
   return `
     ${pageHeading(
       "TRAINING & KNOWLEDGE",
@@ -2529,12 +2531,55 @@ export function renderKnowledgeV012() {
       <div id="v12-knowledge-results">
         ${renderKnowledgeResultsV012("")}
       </div>
+      <pre id="s360-knowledge-article" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto" hidden></pre>
     </section>
   `;
 }
 
+let corporateKnowledgeItems = [];
+let corporateKnowledgeState = "Loading knowledge articles...";
+let corporateKnowledgeLoaded = false;
+async function loadCorporateKnowledgeV012() {
+  try {
+    const result = await apiRequest("/api/knowledge/articles");
+    corporateKnowledgeItems = result.items || [];
+    corporateKnowledgeState = corporateKnowledgeItems.length ? "" : "No approved S3 knowledge articles found.";
+  } catch(error) {
+    corporateKnowledgeItems = [];
+    corporateKnowledgeState = error.message || "Knowledge base unavailable";
+  } finally {
+    corporateKnowledgeLoaded = true;
+    const target = document.getElementById("v12-knowledge-results");
+    if (target) target.innerHTML = renderKnowledgeResultsV012(document.getElementById("v12-knowledge-search")?.value || "");
+  }
+}
+export async function openCorporateKnowledgeV012(index) {
+  if (!isCorporateApiMode || !Number.isInteger(index) || !corporateKnowledgeItems[index]) return;
+  const target = document.getElementById("s360-knowledge-article");
+  if (!target) return;
+  target.hidden = false;
+  target.textContent = "Opening article...";
+  try {
+    const result = await apiRequest("/api/knowledge/article?key=" + encodeURIComponent(corporateKnowledgeItems[index].key));
+    target.textContent = result.item?.content || "This article is empty.";
+  } catch(error) {
+    target.textContent = error.message || "Unable to open article.";
+  }
+}
+if (typeof window !== "undefined") window.openCorporateKnowledgeV012 = openCorporateKnowledgeV012;
+
 export function renderKnowledgeResultsV012(query = "") {
   const q = query.toLowerCase().trim();
+  if (isCorporateApiMode) {
+    if (!corporateKnowledgeLoaded) return '<div class="v12-empty-state">Loading approved knowledge...</div>';
+    const filtered=corporateKnowledgeItems.map((item,index)=>({...item,index})).filter(item=>!q||item.title.toLowerCase().includes(q)||item.key.toLowerCase().includes(q));
+    if (!filtered.length) return '<div class="v12-empty-state">' + escapeHtml(corporateKnowledgeState || "No matching articles.") + '</div>';
+    return filtered.map(item => `
+      <div class="v12-knowledge-row">
+        <div><strong>${escapeHtml(item.title)}</strong><span>S3 knowledge base · ${escapeHtml(item.lastModified?.slice(0,10) || "Date unavailable")}</span></div>
+        <button type="button" class="small-button" onclick="openCorporateKnowledgeV012(${item.index})">Open</button>
+      </div>`).join("");
+  }
 
   const results = KNOWLEDGE_ARTICLES.filter(item =>
     !q ||
