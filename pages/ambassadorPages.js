@@ -185,8 +185,9 @@ function statusPill(status) {
 }
 
 function metricCard(metric) {
-  const belowTarget = Number(metric.actual) < Number(metric.target);
-  const trendPositive = Number(metric.trend) >= 0;
+  const available = metric.actual !== null && metric.actual !== undefined && Number.isFinite(Number(metric.actual));
+  const belowTarget = available && Number(metric.actual) < Number(metric.target);
+  const trendPositive = metric.trend !== null && Number(metric.trend) >= 0;
 
   const tooltipCopy = {
     performance:
@@ -210,18 +211,18 @@ function metricCard(metric) {
       </div>
 
       <strong
-        data-count-to="${metric.actual}"
+        data-count-to="${available ? metric.actual : ""}"
         data-decimals="${Number.isInteger(metric.actual) ? 0 : 1}"
         data-suffix="${metric.unit}"
       >
-        ${metric.actual}${metric.unit}
+        ${available ? metric.actual+metric.unit : "Unavailable"}
       </strong>
 
       <div class="v12-kpi-bottom">
         <span class="${trendPositive ? "trend-up" : "trend-down"}">
-          ${trendPositive ? "↑" : "↓"} ${Math.abs(metric.trend)}%
+          ${metric.trend == null ? "No trend available" : (trendPositive ? "↑" : "↓") + " " + Math.abs(metric.trend) + "%"}
         </span>
-        <span>${belowTarget ? "Below target" : "On target"}</span>
+        <span>${!available ? "Integration pending" : (belowTarget ? "Below target" : "On target")}</span>
       </div>
     </section>
   `;
@@ -882,9 +883,9 @@ export function renderAmbassadorHomeV012() {
           <div class="v12-acquisition-primary">
             <strong>
               <span
-                data-count-to="${ACQUISITION.membersAcquired}"
+                data-count-to="${ACQUISITION.membersAcquired??""}"
                 data-decimals="0"
-              >${ACQUISITION.membersAcquired}</span>
+              >${ACQUISITION.membersAcquired??"Unavailable"}</span>
               <small>/ ${ACQUISITION.target}</small>
             </strong>
 
@@ -899,12 +900,12 @@ export function renderAmbassadorHomeV012() {
           <div class="v12-acquisition-progress">
             <div>
               <span>Target progress</span>
-              <strong>${Math.round((ACQUISITION.membersAcquired / ACQUISITION.target) * 100)}%</strong>
+              <strong>${ACQUISITION.membersAcquired==null?"Unavailable":Math.round((ACQUISITION.membersAcquired / ACQUISITION.target) * 100)+"%"}</strong>
             </div>
 
             <div class="v12-acquisition-progress-track">
               <div
-                data-progress-to="${(ACQUISITION.membersAcquired / ACQUISITION.target) * 100}"
+                data-progress-to="${ACQUISITION.membersAcquired==null?"":(ACQUISITION.membersAcquired / ACQUISITION.target)*100}"
               ></div>
             </div>
           </div>
@@ -918,10 +919,10 @@ export function renderAmbassadorHomeV012() {
                 )}
               </span>
               <strong
-                data-count-to="${ACQUISITION.activeMemberRate}"
+                data-count-to="${ACQUISITION.activeMemberRate??""}"
                 data-decimals="0"
                 data-suffix="%"
-              >${ACQUISITION.activeMemberRate}%</strong>
+              >${ACQUISITION.activeMemberRate==null?"Unavailable":ACQUISITION.activeMemberRate+"%"}</strong>
             </div>
 
             <div>
@@ -932,15 +933,15 @@ export function renderAmbassadorHomeV012() {
                 )}
               </span>
               <strong
-                data-count-to="${ACQUISITION.attributedSpend}"
+                data-count-to="${ACQUISITION.attributedSpend??""}"
                 data-decimals="0"
                 data-prefix="AED "
-              >AED ${ACQUISITION.attributedSpend.toLocaleString()}</strong>
+              >${ACQUISITION.attributedSpend==null?"Unavailable":"AED "+ACQUISITION.attributedSpend.toLocaleString()}</strong>
             </div>
           </div>
 
           <small class="v12-acquisition-reference">
-            Attribution reference: ${escapeHtml(ACQUISITION.qrReference)}
+            Attribution reference: ${escapeHtml(ACQUISITION.qrReference||"Adjust integration pending")}
           </small>
         </div>
       </section>
