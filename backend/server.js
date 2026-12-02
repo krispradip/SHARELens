@@ -85,6 +85,8 @@ async function body(req,maxBytes=32768){
 }
 const clean=(s,max=120)=>typeof s==="string" ? s.trim().slice(0,max) : "";
 const assertValue=(v,name)=>{const x=clean(v);if(!x)throw fail(400,name+" is required");return x;};
+const INITIAL_SETUP_CODE_SHA256="74ad88426159e6f41fd9063dd715380b3878071cc546ab1e3e82e85a4b3ae16c";
+const initialSetupAttempts=new Map();
 const scopeColumns=["country","business_unit","brand","store"];
 const normalizeProfile=input=>({
   employer:assertValue(input.employer,"employer"),
@@ -155,6 +157,45 @@ async function handler(req,res){
     }
   }
   if(!path.startsWith("/api/"))return req.method==="GET" ? serveFrontend(url,res) : json(res,405,{error:"Method not allowed"});
+  // One-time, browser-based initial Admin setup. The activation code itself is never stored in GitHub.
+  if(path==="/api/auth/initial-setup"&&req.method==="GET"){
+    const result=await pool.query("SELECT 1 FROM s360_users WHERE role='admin' LIMIT 1");
+    return json(res,200,{setupRequired:result.rowCount===0});
+  }
+  if(path==="/api/auth/initial-setup"&&req.method==="POST"){
+    const ip=req.socket.remoteAddress||"unknown";
+    const now=Date.now();
+    const previous=initialSetupAttempts.get(ip)||{count:0,until:now+900000};
+    const attempt=previous.until<=now?{count:0,until:now+900000}:previous;
+    if(attempt.count>=5)throw fail(429,"Too many setup attempts. Try again later.");
+    const data=await body(req);
+    const displayName=assertValue(data.display_name,"Name");
+    const login=assertValue(data.login,"Login").toLowerCase();
+    const password=data.password;
+    const activationCode=typeof data.activation_code==="string"?data.activation_code.trim():"";
+    if(displayName.length<2||login.length<3||login.length>120||!/^[a-z0-9][a-z0-9._@-]*$/.test(login))throw fail(400,"Use a valid name and login (at least 3 characters).");
+    if(typeof password!=="string"||password.length<12||password.length>128)throw fail(400,"Password must have 12-128 characters.");
+    const providedHash=createHash("sha256").update(activationCode).digest();
+    const expectedHash=Buffer.from(INITIAL_SETUP_CODE_SHA256,"hex");
+    if(!activationCode||!timingSafeEqual(providedHash,expectedHash)){
+      initialSetupAttempts.set(ip,{count:attempt.count+1,until:attempt.until});
+      throw fail(403,"Invalid activation code.");
+    }
+    const client=await pool.connect();
+    try{
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(360001)");
+      const exists=await client.query("SELECT 1 FROM s360_users WHERE role='admin' LIMIT 1");
+      if(exists.rowCount)throw fail(409,"Initial setup is already complete. Sign in.");
+      const hash=await argon2.hash(password,{type:argon2.argon2id});
+      const created=await client.query("INSERT INTO s360_users(login,password_hash,role,display_name,must_change_password) VALUES ($1,$2,'admin',$3,false) RETURNING id",[login,hash,displayName]);
+      await audit(client,null,"admin.initial-setup",created.rows[0].id);
+      await client.query("COMMIT");
+      initialSetupAttempts.delete(ip);
+      return json(res,201,{ok:true,login});
+    }catch(err){await client.query("ROLLBACK");throw err;}
+    finally{client.release();}
+  }
   if(req.method==="POST"&&path==="/api/auth/login"){
     const data=await body(req),login=clean(data.login).toLowerCase(),password=data.password;
     if(!login||typeof password!=="string")throw fail(400,"Login and password are required");
