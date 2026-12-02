@@ -67,8 +67,8 @@ import { isCorporateApiMode, apiLogin, apiLogout, apiChangePassword, clearApiSes
 import {loadCoreData,resetCoreData} from "./services/coreDataClient.js";
 import {renderAdminIntegrations,renderAdminAudit,loadAdminOperations,clearAdminOperations,testAdminIntegration,setAdminIntegration} from "./pages/adminOpsPage.js";
 import {apiRequest} from "./services/apiAuthClient.js";
-import {renderAmbassadorManagementPage,loadAmbassadorManagement,createAmbassadorFromForm,changeAmbassadorStatus,resetAmbassadorManagement} from "./pages/ambassadorManagementPage.js";
-import {renderUserManagementPage,loadUserManagement,createLeadAccount,resetLeadPassword,clearUserManagement} from "./pages/userManagementPage.js";
+import {renderAmbassadorManagementPage,loadAmbassadorManagement,createAmbassadorFromForm,changeAmbassadorStatus,editAmbassador,resetAmbassadorManagement} from "./pages/ambassadorManagementPage.js";
+import {renderUserManagementPage,loadUserManagement,createLeadAccount,resetLeadPassword,editLeadUser,clearUserManagement} from "./pages/userManagementPage.js";
 import { getAmbassadorScoreSnapshotV012 } from "./services/ambassadorScoreService.js";
 
 const app = document.getElementById("app");
@@ -8552,6 +8552,8 @@ window.signIn =
   signIn;
 window.createAmbassadorFromForm=createAmbassadorFromForm;
 window.changeAmbassadorStatus=changeAmbassadorStatus;
+window.s360EditAmbassador=editAmbassador;
+window.s360EditLead=editLeadUser;
 window.createLeadAccount=createLeadAccount;
 window.resetLeadPassword=resetLeadPassword;
 window.refreshUserManagementPage=()=>{if(window.s360UsersLoaded){renderShell(renderUserManagementPage());}};
