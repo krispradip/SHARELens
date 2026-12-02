@@ -23,7 +23,7 @@ export function renderAmbassadorManagementPage(){
       <p id="s360-ambassador-message" role="status">${safe(errorMessage || (loading?"Loading...":ambassadors.length+" record(s) within your access scope"))}</p>
       <div style="overflow-x:auto"><table class="s360-management-table"><thead><tr><th>Name</th><th>SHARE ID</th><th>Employer</th><th>Store</th><th>Status</th><th>Action</th></tr></thead>
       <tbody>${ambassadors.map(a=>`<tr><td>${safe(a.display_name)}</td><td>${safe(a.share_ambassador_id)}</td><td>${safe(a.employer)}</td><td>${safe(a.store)}</td><td>${safe(a.status)}</td>
-      <td><button type="button" onclick="changeAmbassadorStatus('${safe(a.id)}','${a.status==="active"?"deactivate":"activate"}')">${a.status==="active"?"Deactivate":"Activate"}</button></td></tr>`).join("")}</tbody></table></div>
+      <td><button type="button" onclick="s360EditAmbassador('${safe(a.id)}')">Edit</button> <button type="button" onclick="changeAmbassadorStatus('${safe(a.id)}','${a.status==="active"?"deactivate":"activate"}')">${a.status==="active"?"Deactivate":"Activate"}</button></td></tr>`).join("")}</tbody></table></div>
     </section>`;
 }
 export async function loadAmbassadorManagement(){
@@ -51,3 +51,19 @@ export async function changeAmbassadorStatus(id,action){
   catch(err){const status=document.getElementById("s360-ambassador-message");if(status)status.textContent=err.message;}
 }
 export function resetAmbassadorManagement(){ambassadors=[];loading=false;errorMessage="";}
+
+export async function editAmbassador(id){
+ const a=ambassadors.find(x=>x.id===id);
+ if(!a)return;
+ const fields=["display_name","employer","country","business_unit","brand","store","external_staff_id","manager_name"];
+ const data={};
+ for(const field of fields){
+   const next=prompt("Edit "+field.replaceAll("_"," "),a[field]||"");
+   if(next===null)return;
+   data[field]=next.trim();
+ }
+ try{
+   await apiRequest("/api/ambassadors/"+encodeURIComponent(id),{method:"PATCH",body:data});
+   await loadAmbassadorManagement();
+ }catch(e){alert(e.message);}
+}
