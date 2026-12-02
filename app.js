@@ -7536,33 +7536,8 @@ function navigateTo(
 }
 
 
-function openPerformanceInteraction(id) {
-
-  expandedInteractionId =
-    id;
-
-
-  navigateTo(
-    "performance",
-    {
-      preserveInteraction: true
-    }
-  );
-
-
-  setTimeout(() => {
-
-    document
-      .getElementById(
-        `inline-analysis-${id}`
-      )
-      ?.scrollIntoView({
-        behavior: "smooth",
-        block: "center"
-      });
-
-  }, 100);
-
+function openPerformanceInteraction() {
+  navigateTo("performance");
 }
 
 
