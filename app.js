@@ -64,6 +64,7 @@ import {
 import { getUserContext } from "./services/userContextService.js";
 import { canAccessRoute } from "./services/rolePolicy.js";
 import { isCorporateApiMode, apiLogin, apiLogout, apiChangePassword, clearApiSession } from "./services/apiAuthClient.js";
+import {loadAmbassadorRequests,submitAmbassadorRequest,decideAmbassadorRequest,clearAmbassadorRequests} from "./services/ambassadorRequestsService.js";
 import {loadCoreData,resetCoreData} from "./services/coreDataClient.js";
 import {renderAdminIntegrations,renderAdminAudit,loadAdminOperations,clearAdminOperations,testAdminIntegration,setAdminIntegration,saveManualRouting,saveScoringPolicy,selectIntegrationConfig,saveIntegrationConfig} from "./pages/adminOpsPage.js";
 import {renderLeaderboardPage,renderLeaderboardCard} from "./pages/leaderboardPage.js";
@@ -1363,7 +1364,6 @@ const navigation = {
       title: "People & Ambassadors",
       items: [
         ["group-ambassadors", "Ambassadors"],
-        ["ambassador-management", "Manage Ambassadors"],
         ["group-onboarding", "Onboarding & Offboarding"]
       ]
     },
@@ -1753,6 +1753,7 @@ async function signOut() {
   resetCoreData();
   clearAdminOperations();
   resetAmbassadorManagement();
+  clearAmbassadorRequests();
   clearUserManagement();
   location.reload();
 }
@@ -8038,7 +8039,7 @@ function renderCurrentPage() {
   ) {
 
     const pages = {
-      "ambassador-management":renderAmbassadorManagementPage,
+      "ambassador-management":()=>renderManagementLifecycleV012(true),
 
       home:
         renderProgrammeLeadHomeV012,
@@ -8214,6 +8215,9 @@ function renderCurrentPage() {
   if (isCorporateApiMode && currentPage==="ambassador-management") {
     if(!window.s360ManagementLoaded){window.s360ManagementLoaded=true;loadAmbassadorManagement();}
   } else {window.s360ManagementLoaded=false;}
+  if(isCorporateApiMode&&["manager-onboarding","group-onboarding","ambassador-management"].includes(currentPage)){
+    if(!window.s360RequestsLoaded){window.s360RequestsLoaded=true;loadAmbassadorRequests();}
+  }else{window.s360RequestsLoaded=false;}
   if (isCorporateApiMode && currentRole==="admin" && currentPage==="users-access") {
     if(!window.s360UsersLoaded){window.s360UsersLoaded=true;loadUserManagement();}
   } else {window.s360UsersLoaded=false;}
@@ -8675,6 +8679,10 @@ initializeInitialAdminSetup();
 
 window.signIn =
   signIn;
+window.s360SubmitAmbassadorRequest=submitAmbassadorRequest;
+window.s360DecideAmbassadorRequest=decideAmbassadorRequest;
+window.refreshAmbassadorRequests=()=>{if(window.s360RequestsLoaded)renderCurrentPage();};
+window.reloadAmbassadorsAfterDecision=async()=>{if(currentRole==="admin")await loadAmbassadorManagement();};
 window.createAmbassadorFromForm=createAmbassadorFromForm;
 window.changeAmbassadorStatus=changeAmbassadorStatus;
 window.s360EditAmbassador=editAmbassador;
