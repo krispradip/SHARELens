@@ -62,6 +62,7 @@ export async function loadCoreData(user){
     apiRequest("/api/core/scoring-policy")
   ]);
   resetCoreData();
+  applyNumbers(metrics);
   hydrateSubmissions(core.submissions||[]);
   hydrateAmbassadorScoringPolicy(scoring.policy);
   hydrateManagementData(core);
@@ -138,7 +139,6 @@ export async function loadCoreData(user){
   MANAGEMENT_TRAINING.physicalSessions.splice(0,MANAGEMENT_TRAINING.physicalSessions.length);
   TRAINING.online.courses.splice(0,TRAINING.online.courses.length);
   dashboard=metrics;leaderboard=ranks;
-  applyNumbers(metrics);
   coreReady=true;
 }
 export const coreDataReady=()=>coreReady;
