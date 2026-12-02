@@ -93,7 +93,7 @@ function formatSalesAed(value) {
 
 
 function statusClass(value, target, higherIsBetter = true) {
-
+  if(value==null || target==null)return "neutral";
   const good =
     higherIsBetter
       ? value >= target
@@ -432,14 +432,14 @@ function brandPerformanceTable(items, route) {
           <div class="v12-management-table-row">
             <strong>${item.name}</strong>
             <span class="v12-brand-metric" data-label="Ambassadors">${formatNumber(item.ambassadors)}</span>
-            <span class="v12-brand-metric" data-label="Active">${item.activeRate}%</span>
-            <span class="v12-brand-metric" data-label="SHARE Performance">${item.sharePerformance}%</span>
-            <span class="v12-brand-metric" data-label="Ambassador Performance">${item.ambassadorPerformance}%</span>
+            <span class="v12-brand-metric" data-label="Active">${item.activeRate==null?"Unavailable":item.activeRate+"%"}</span>
+            <span class="v12-brand-metric" data-label="SHARE Performance">${item.sharePerformance==null?"Unavailable":item.sharePerformance+"%"}</span>
+            <span class="v12-brand-metric" data-label="Ambassador Performance">${item.ambassadorPerformance==null?"Unavailable":item.ambassadorPerformance+"%"}</span>
             <span class="v12-brand-metric ${statusClass(item.salesPenetration, MANAGEMENT_TARGETS.salesPenetration)}" data-label="Sales Penetration">
-              ${item.salesPenetration}%
+              ${item.salesPenetration==null?"Unavailable":item.salesPenetration+"%"}
             </span>
             <span class="v12-brand-metric ${statusClass(item.servicePulse, MANAGEMENT_TARGETS.servicePulse)}" data-label="Service Pulse">
-              ${item.servicePulse}%
+              ${item.servicePulse==null?"Unavailable":item.servicePulse+"%"}
             </span>
           </div>
         `).join("")}
@@ -483,14 +483,14 @@ function buPerformanceTable(items, route) {
           <div class="v12-management-table-row">
             <strong>${item.name}</strong>
             <span>${formatNumber(item.ambassadors)}</span>
-            <span>${item.activeRate}%</span>
-            <span>${item.sharePerformance}%</span>
-            <span>${item.ambassadorPerformance}%</span>
+            <span>${item.activeRate==null?"Unavailable":item.activeRate+"%"}</span>
+            <span>${item.sharePerformance==null?"Unavailable":item.sharePerformance+"%"}</span>
+            <span>${item.ambassadorPerformance==null?"Unavailable":item.ambassadorPerformance+"%"}</span>
             <span class="${statusClass(item.salesPenetration, MANAGEMENT_TARGETS.salesPenetration)}">
-              ${item.salesPenetration}%
+              ${item.salesPenetration==null?"Unavailable":item.salesPenetration+"%"}
             </span>
             <span class="${statusClass(item.servicePulse, MANAGEMENT_TARGETS.servicePulse)}">
-              ${item.servicePulse}%
+              ${item.servicePulse==null?"Unavailable":item.servicePulse+"%"}
             </span>
           </div>
         `).join("")}
@@ -590,22 +590,22 @@ function trainingCard(data, route, programmeLead = false) {
       <div class="v12-management-mini-grid">
         <div>
           <span>Online completion</span>
-          <strong>${data.onlineCompletion}%</strong>
+          <strong>${data.onlineCompletion==null?"Unavailable":data.onlineCompletion+"%"}</strong>
         </div>
 
         <div>
           <span>${data.inPersonSessions != null ? "In-person sessions" : "Physical sessions"}</span>
-          <strong>${(data.inPersonSessions ?? data.physicalSessions) + activity.physicalTraining}</strong>
+          <strong>${isCorporateApiMode ? activity.physicalTraining : (data.inPersonSessions ?? data.physicalSessions) + activity.physicalTraining}</strong>
         </div>
 
         <div>
           <span>${data.peopleReached != null ? "People reached" : "Evaluation score"}</span>
-          <strong>${data.peopleReached != null ? data.peopleReached + activity.peopleReached : `${data.evaluationScore}/5`}</strong>
+          <strong>${isCorporateApiMode ? activity.peopleReached : data.peopleReached != null ? data.peopleReached + activity.peopleReached : `${data.evaluationScore}/5`}</strong>
         </div>
 
         <div>
           <span>Knowledge score</span>
-          <strong>${data.knowledgeScore}%</strong>
+          <strong>${data.knowledgeScore==null?"Unavailable":data.knowledgeScore+"%"}</strong>
         </div>
       </div>
 
@@ -1038,20 +1038,20 @@ export function renderManagementPerformanceV012(
                 <div class="v12-management-table-row">
                   <strong>${item.name}</strong>
                   <span>${formatNumber(item.ambassadors)}</span>
-                  <span>${item.activeRate}%</span>
-                  <span>${item.sharePerformance}%</span>
-                  <span>${item.ambassadorPerformance}%</span>
+                  <span>${item.activeRate==null?"Unavailable":item.activeRate+"%"}</span>
+                  <span>${item.sharePerformance==null?"Unavailable":item.sharePerformance+"%"}</span>
+                  <span>${item.ambassadorPerformance==null?"Unavailable":item.ambassadorPerformance+"%"}</span>
                   <span class="${statusClass(
                     item.salesPenetration,
                     MANAGEMENT_TARGETS.salesPenetration
                   )}">
-                    ${item.salesPenetration}%
+                    ${item.salesPenetration==null?"Unavailable":item.salesPenetration+"%"}
                   </span>
                   <span class="${statusClass(
                     item.servicePulse,
                     MANAGEMENT_TARGETS.servicePulse
                   )}">
-                    ${item.servicePulse}%
+                    ${item.servicePulse==null?"Unavailable":item.servicePulse+"%"}
                   </span>
                 </div>
               `
@@ -1232,21 +1232,21 @@ export function renderManagementAmbassadorsV012(
                 ${item.activity}
               </span>
 
-              <strong>${item.sharePerformance}%</strong>
-              <strong>${item.ambassadorPerformance}%</strong>
+              <strong>${item.sharePerformance==null?"Unavailable":item.sharePerformance+"%"}</strong>
+              <strong>${item.ambassadorPerformance==null?"Unavailable":item.ambassadorPerformance+"%"}</strong>
 
               <strong class="${statusClass(
                 item.salesPenetration,
                 MANAGEMENT_TARGETS.salesPenetration
               )}">
-                ${item.salesPenetration}%
+                ${item.salesPenetration==null?"Unavailable":item.salesPenetration+"%"}
               </strong>
 
               <strong class="${statusClass(
                 item.servicePulse,
                 MANAGEMENT_TARGETS.servicePulse
               )}">
-                ${item.servicePulse}%
+                ${item.servicePulse==null?"Unavailable":item.servicePulse+"%"}
               </strong>
 
               <button
@@ -2038,12 +2038,12 @@ export function renderManagementAcquisitionV012(
 
               <div>
                 <span>Sales penetration</span>
-                <strong>${item.salesPenetration}%</strong>
+                <strong>${item.salesPenetration==null?"Unavailable":item.salesPenetration+"%"}</strong>
               </div>
 
               <div>
                 <span>SHARE performance</span>
-                <strong>${item.sharePerformance}%</strong>
+                <strong>${item.sharePerformance==null?"Unavailable":item.sharePerformance+"%"}</strong>
               </div>
             </div>
           `).join("")}
@@ -2152,7 +2152,7 @@ export function renderManagementRecognitionV012() {
 
                   <div>
                     <span>Acquisition</span>
-                    <strong>${item.acquisition}</strong>
+                    <strong>${item.acquisition==null?"Unavailable":item.acquisition}</strong>
                   </div>
 
                   <span class="v12-recognition-badge">
