@@ -1557,6 +1557,53 @@ function setLoginMessage(message, type = "error") {
 }
 
 
+function showMandatoryPasswordScreen(user){
+  const card=document.querySelector(".login-method-card");
+  const heading=document.querySelector(".login-heading h2");
+  if(!card)return;
+  if(heading)heading.textContent="Set New Password";
+  card.innerHTML=`
+    <div class="login-method-heading">
+      <strong>Password update required</strong>
+      <span>For your security, replace your temporary password before accessing SHARE Service360.</span>
+    </div>
+    <form id="s360-password-change-form" class="s360-password-form" autocomplete="off">
+      <label for="s360-current-password">Temporary password</label>
+      <input id="s360-current-password" name="current_password" type="password" autocomplete="current-password" required>
+      <label for="s360-new-password">New password</label>
+      <input id="s360-new-password" name="new_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+      <label for="s360-confirm-password">Confirm new password</label>
+      <input id="s360-confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+      <p class="s360-muted">Use at least 12 characters. Your new password must differ from the temporary password.</p>
+      <div id="s360-password-error" class="login-error" role="alert" aria-live="polite"></div>
+      <div class="s360-password-actions">
+        <button type="button" class="s360-secondary-button" id="s360-password-cancel">Sign out</button>
+        <button type="submit" class="primary-button s360-compact-button">Update Password</button>
+      </div>
+    </form>`;
+  const form=card.querySelector("#s360-password-change-form");
+  card.querySelector("#s360-password-cancel").addEventListener("click",()=>signOut());
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();
+    const values=Object.fromEntries(new FormData(form).entries());
+    const error=card.querySelector("#s360-password-error");
+    const submit=form.querySelector('[type="submit"]');
+    error.textContent="";
+    if(values.new_password!==values.confirm_password){error.textContent="New passwords do not match.";return;}
+    if(values.new_password.length<12){error.textContent="Use at least 12 characters.";return;}
+    if(values.new_password===values.current_password){error.textContent="Choose a password different from your temporary password.";return;}
+    submit.disabled=true;
+    try{
+      await apiChangePassword(values.current_password,values.new_password);
+      form.reset();
+      location.reload();
+    }catch(err){
+      error.textContent=err.message||"Unable to change password.";
+      submit.disabled=false;
+    }
+  });
+}
+
 async function signIn() {
   if (isCorporateApiMode) {
     const loginNode=document.getElementById("login-id");
@@ -1573,14 +1620,8 @@ async function signIn() {
         clearApiSession();throw new Error("Your account has no supported role.");
       }
       if(user.must_change_password){
-        const next=prompt("First login: enter a new password (12 or more characters).");
-        if(next===null){await apiLogout();setLoginMessage("You must change your temporary password before continuing.");return;}
-        if(next.length<12){await apiLogout();setLoginMessage("Your new password must contain at least 12 characters.");return;}
-        const repeat=prompt("Confirm your new password:");
-        if(repeat!==next){await apiLogout();setLoginMessage("Passwords did not match. Sign in again to retry.");return;}
-        try {await apiChangePassword(password,next);}
-        catch(e){await apiLogout();throw e;}
-        user.must_change_password=false;
+        showMandatoryPasswordScreen(user);
+        return;
       }
       await loadCoreData(user);
       readCreatedNotificationIds.clear();
@@ -8804,7 +8845,8 @@ if(isCorporateApiMode){
    try{
      const state=await apiRequest("/api/auth/me");
      const user=state.user;
-     if(!user||user.must_change_password)return;
+     if(!user)return;
+     if(user.must_change_password){showMandatoryPasswordScreen(user);return;}
      await loadCoreData(user);
      authenticatedUser=user;
      testingUsers[user.role]={...testingUsers[user.role],name:user.display_name,login:user.login,
