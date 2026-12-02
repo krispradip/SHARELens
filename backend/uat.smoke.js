@@ -61,11 +61,11 @@ async function main(){
   let aLogin=good(await request("POST","/api/auth/login",{login:"uat.amb.a",password}));
   assert.equal(aLogin.user.must_change_password,true);
   good(await request("GET","/api/auth/me",undefined,aLogin.token));
-  assert.equal(good(await request("GET","/api/ambassadors",undefined,aLogin.token)).items.length,1);
   good(await request("POST","/api/auth/change-password",
     {current_password:password,new_password:"Ambassador#Safe-9876"},aLogin.token));
   const ambassador=good(await request("POST","/api/auth/login",
     {login:"uat.amb.a",password:"Ambassador#Safe-9876"})).token;
+  assert.equal(good(await request("GET","/api/ambassadors",undefined,ambassador)).items.length,1);
   const scoped=good(await request("GET","/api/ambassadors",undefined,mgr));
   assert.equal(scoped.items.length,2);
   assert.ok(!scoped.items.some(x=>x.id===ksa.id));
