@@ -84,7 +84,7 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
     const ids=visible.map(a=>a.id);
     const own=visible.find(a=>a.user_id===actor.id)||null;
     const [submissions,comms,training]=await Promise.all([
-      pool.query("SELECT s.id,s.form_key,s.status,s.answers,s.activity_at,s.received_at,s.ambassador_id,a.share_ambassador_id,a.user_id,a.country,a.business_unit,a.brand,a.store,d.state AS delivery_state,d.crm_reference FROM s360_submissions s JOIN s360_ambassadors a ON a.id=s.ambassador_id LEFT JOIN s360_manual_transaction_delivery d ON d.submission_id=s.id WHERE s.ambassador_id=ANY($1::uuid[]) ORDER BY s.activity_at DESC LIMIT 10000",[ids]),
+      pool.query("SELECT s.id,s.form_key,s.status,s.answers,s.activity_at,s.received_at,s.ambassador_id,a.share_ambassador_id,a.share_membership_id,a.user_id,a.country,a.business_unit,a.brand,a.store,d.state AS delivery_state,d.crm_reference FROM s360_submissions s JOIN s360_ambassadors a ON a.id=s.ambassador_id LEFT JOIN s360_manual_transaction_delivery d ON d.submission_id=s.id WHERE s.ambassador_id=ANY($1::uuid[]) ORDER BY s.activity_at DESC LIMIT 10000",[ids]),
       pool.query("SELECT c.*,count(distinct ca.ambassador_id)::int AS sent,count(distinct cr.ambassador_id)::int AS participated FROM s360_communications c LEFT JOIN s360_communication_audience ca ON ca.communication_id=c.id LEFT JOIN s360_communication_responses cr ON cr.communication_id=c.id GROUP BY c.id ORDER BY c.created_at DESC LIMIT 1000"),
       actor.role==="ambassador"
         ? pool.query("SELECT t.* FROM s360_training_events t JOIN s360_training_participation p ON p.event_id=t.id WHERE p.ambassador_id=$1 ORDER BY t.created_at DESC LIMIT 1000",[own?.id||null])
@@ -105,7 +105,7 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
         return legacyComm(c,stat.participated,stat.sent);});
     return json(res,200,{user:actor,ambassador:own,ambassadors:visible,submissions:items.map(x=>({
       submissionId:x.id,type:x.form_key,status:x.status,createdAt:x.received_at,activityAt:x.activity_at,
-      context:{userId:x.user_id,staffId:x.share_ambassador_id,shareId:x.share_ambassador_id,country:x.country,businessUnit:x.business_unit,brand:x.brand,store:x.store},
+      context:{userId:x.user_id,staffId:x.share_ambassador_id,loginId:x.share_ambassador_id,shareId:x.share_membership_id||"",country:x.country,businessUnit:x.business_unit,brand:x.brand,store:x.store},
       data:x.answers,deliveryState:x.delivery_state,crmReference:x.crm_reference
     })),communications:communicationItems,training:training.rows});
   }
