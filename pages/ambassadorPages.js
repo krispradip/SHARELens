@@ -521,7 +521,7 @@ function ambassadorPerformanceCard() {
           </h2>
 
           <p>
-            Your recorded participation and engagement in the SHARE Ambassador programme. The overall score requires Admin-configured targets.
+            Your recorded participation and engagement, measured against the agreed SHARE programme targets.
           </p>
 
         </div>
