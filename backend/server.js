@@ -233,6 +233,42 @@ async function handler(req,res){
     });
     return json(res,200,{ok:true});
   }
+  // Submission identity and scope are derived from the server session, never browser form metadata.
+  if(path==="/api/submissions"&&req.method==="GET"){
+    const scopes=await getScopes(pool,actor);
+    const result=await pool.query(`SELECT s.id,s.form_key,s.form_version,s.status,s.answers,s.activity_at,s.received_at,
+        s.country,s.business_unit,s.brand,s.store,s.ambassador_id,a.share_ambassador_id,a.user_id
+      FROM s360_submissions s JOIN s360_ambassadors a ON a.id=s.ambassador_id
+      ORDER BY s.activity_at DESC LIMIT 500`);
+    return json(res,200,{items:result.rows.filter(item=>mayReadAmbassador(actor,scopes,item))});
+  }
+  if(path==="/api/submissions"&&req.method==="POST"){
+    if(actor.role!=="ambassador")throw fail(403,"Only Ambassador accounts can submit programme forms");
+    const input=await body(req);
+    const key=clean(input.form_key,80);
+    if(!key||!/^[a-z0-9-]+$/.test(key))throw fail(400,"Invalid form type");
+    const answers=input.answers;
+    if(!answers||typeof answers!=="object"||Array.isArray(answers))throw fail(400,"Form answers must be an object");
+    if(JSON.stringify(answers).length>24000)throw fail(413,"Form too large");
+    const at=input.activity_at?new Date(input.activity_at):new Date();
+    if(Number.isNaN(at.getTime())||at.getTime()>Date.now()+86400000)throw fail(400,"Invalid activity date");
+    const row=await pool.query("SELECT * FROM s360_ambassadors WHERE user_id=$1",[actor.id]);
+    if(!row.rowCount)throw fail(403,"Ambassador profile missing");
+    const a=row.rows[0];
+    return json(res,201,await transaction(async client=>{
+      const available=await client.query("SELECT form_version FROM s360_form_definitions WHERE form_key=$1 AND enabled=true",[key]);
+      if(!available.rowCount)throw fail(400,"Form is not enabled");
+      const created=await client.query(`INSERT INTO s360_submissions
+        (form_key,form_version,ambassador_id,created_by,activity_at,answers,country,business_unit,brand,store)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,status,activity_at`,
+        [key,available.rows[0].form_version,a.id,actor.id,at.toISOString(),JSON.stringify(answers),a.country,a.business_unit,a.brand,a.store]);
+      const sub=created.rows[0];
+      await client.query("INSERT INTO s360_activity_events(ambassador_id,event_type,activity_at,submission_id,eligible,eligibility_reason) VALUES($1,$2,$3,$4,false,$5)",
+        [a.id,key,at.toISOString(),sub.id,"Pending approved scoring/verification rules"]);
+      await audit(client,actor,"submission.create",actor.id,{submission_id:sub.id,form_key:key});
+      return {submission:sub};
+    }));
+  }
   if(path==="/api/ambassadors"&&req.method==="GET"){
     const scopes=await getScopes(pool,actor);
     const q=await pool.query(`SELECT a.*,u.display_name,u.login,u.status FROM s360_ambassadors a
