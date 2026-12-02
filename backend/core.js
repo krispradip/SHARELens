@@ -270,18 +270,63 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
        SELECT ambassador_id FROM s360_communication_responses WHERE ambassador_id=ANY($1::uuid[])
      ) activity GROUP BY ambassador_id`,[ids]);
     const counts=new Map(q.rows.map(x=>[String(x.ambassador_id),x.engagement_count]));
+    // Apply the same four-component scoring policy used on the Ambassador's own dashboard.
+    // Without an approved policy, scores remain NULL and engagement counts remain visible.
+    const storedPolicy=await pool.query("SELECT value FROM s360_platform_settings WHERE key='scoring.ambassador'");
+    const policy=storedPolicy.rows[0]?.value||null;
+    const validPolicy=policy&&["campaignThreshold","broadcastThreshold","feedbackMonthlyThreshold","wallMonthlyThreshold"]
+      .every(k=>Number.isFinite(Number(policy[k]))&&Number(policy[k])>0);
+    const scoreMap=new Map();
+    if(validPolicy&&ids.length){
+      const [assignments,monthly]=await Promise.all([
+        pool.query(`SELECT ca.ambassador_id,c.kind,count(*)::int AS assigned,
+          count(r.ambassador_id)::int AS responded
+          FROM s360_communication_audience ca
+          JOIN s360_communications c ON c.id=ca.communication_id
+          LEFT JOIN s360_communication_responses r ON r.communication_id=ca.communication_id AND r.ambassador_id=ca.ambassador_id
+          WHERE ca.ambassador_id=ANY($1::uuid[]) AND c.status='published'
+          GROUP BY ca.ambassador_id,c.kind`,[ids]),
+        pool.query(`SELECT ambassador_id,form_key,count(*)::int AS total
+          FROM s360_submissions WHERE ambassador_id=ANY($1::uuid[])
+          AND form_key IN ('feedback','suggestion','share-wall')
+          AND activity_at >= date_trunc('month',now())
+          AND activity_at < date_trunc('month',now()) + interval '1 month'
+          AND status NOT IN ('draft','rejected')
+          GROUP BY ambassador_id,form_key`,[ids])
+      ]);
+      const sums=new Map(ids.map(id=>[String(id),{campaign:{assigned:0,responded:0},broadcast:{assigned:0,responded:0},feedback:0,suggestion:0,wall:0}]));
+      for(const x of assignments.rows){
+        const row=sums.get(String(x.ambassador_id));if(row&&row[x.kind])row[x.kind]={assigned:x.assigned,responded:x.responded};
+      }
+      for(const x of monthly.rows){
+        const row=sums.get(String(x.ambassador_id));if(row){
+          if(x.form_key==='share-wall')row.wall=x.total;
+          else row[x.form_key]=x.total;
+        }
+      }
+      const cap=(actual,target)=>Math.min(100,100*actual/Number(target));
+      for(const [id,x] of sums){
+        const campaignRate=x.campaign.assigned?100*x.campaign.responded/x.campaign.assigned:0;
+        const broadcastRate=x.broadcast.assigned?100*x.broadcast.responded/x.broadcast.assigned:0;
+        scoreMap.set(id,Math.round(10*(cap(campaignRate,policy.campaignThreshold)+
+          cap(broadcastRate,policy.broadcastThreshold)+cap(x.feedback+x.suggestion,policy.feedbackMonthlyThreshold)+
+          cap(x.wall,policy.wallMonthlyThreshold))/4)/10);
+      }
+    }
+
     const items=visible.map(a=>({
       ambassadorId:actor.role==="ambassador"&&a.id!==own.id
         ?"Ambassador •••"+a.share_ambassador_id.slice(-4):a.share_ambassador_id,
       ambassadorUuid:actor.role==="ambassador"?undefined:a.id,
       isSelf:actor.role==="ambassador"&&a.id===own.id,
       brand:a.brand,country:a.country,businessUnit:a.business_unit,store:a.store,
-      engagements:counts.get(String(a.id))||0
-    })).sort((x,y)=>y.engagements-x.engagements||x.ambassadorId.localeCompare(y.ambassadorId))
+      engagements:counts.get(String(a.id))||0,
+      performanceScore:scoreMap.get(String(a.id))??null
+    })).sort((x,y)=>validPolicy?(y.performanceScore-x.performanceScore||y.engagements-x.engagements||x.ambassadorId.localeCompare(y.ambassadorId)):(y.engagements-x.engagements||x.ambassadorId.localeCompare(y.ambassadorId)))
       .map((x,i)=>({...x,rank:i+1}));
     const ownRank=actor.role==="ambassador"?items.find(x=>x.isSelf)||null:null;
     return json(res,200,{
-      metric:"recorded_engagements",scope:actor.role==="ambassador"
+      metric:validPolicy?"ambassador_performance_score":"recorded_engagements",scope:actor.role==="ambassador"
         ?{country:own.country,businessUnit:own.business_unit}
         :{type:actor.role==="manager"?"assigned_scopes":"all_programme"},
       groupSize:items.length,own:ownRank,items
