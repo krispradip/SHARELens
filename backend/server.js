@@ -352,6 +352,15 @@ async function handler(req,res){
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,status,activity_at`,
         [key,available.rows[0].form_version,a.id,actor.id,at.toISOString(),JSON.stringify(answers),a.country,a.business_unit,a.brand,a.store]);
       const sub=created.rows[0];
+      if(key==="manual-transaction"){
+        const routing=await client.query("SELECT crm_enabled,fallback_enabled,fallback_email FROM s360_manual_transaction_routing WHERE id=1");
+        const config=routing.rows[0];
+        // A pending fallback is a queue state, NOT evidence that an email was delivered.
+        const state=config?.crm_enabled?"pending_crm":
+          config?.fallback_enabled&&config?.fallback_email?"fallback_pending":"manual_attention";
+        await client.query("INSERT INTO s360_manual_transaction_delivery(submission_id,state,last_error_code) VALUES($1,$2,$3)",
+          [sub.id,state,state==="manual_attention"?"routing_not_configured":state==="fallback_pending"?"crm_not_connected":null]);
+      }
       await client.query("INSERT INTO s360_activity_events(ambassador_id,event_type,activity_at,submission_id,eligible,eligibility_reason) VALUES($1,$2,$3,$4,false,$5)",
         [a.id,key,at.toISOString(),sub.id,"Pending approved scoring/verification rules"]);
       await audit(client,actor,"submission.create",actor.id,{submission_id:sub.id,form_key:key});
