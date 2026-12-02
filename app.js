@@ -8569,6 +8569,69 @@ window.s360SaveManualRouting=saveManualRouting;
 window.s360SaveScorePolicy=saveScoringPolicy;
 window.s360ReloadAdminOps=loadAdminOperations;
 
+// First-run Admin provisioning is available only in corporate API mode.
+async function initializeInitialAdminSetup(){
+  if(!isCorporateApiMode)return;
+  const card=document.querySelector(".login-method-card");
+  if(!card)return;
+  let state;
+  try{
+    const response=await fetch("/api/auth/initial-setup",{credentials:"same-origin",cache:"no-store"});
+    if(!response.ok)throw new Error("Initial setup status unavailable");
+    state=await response.json();
+  }catch(error){
+    setLoginMessage("Unable to check initial Admin setup. Contact the platform team.");
+    return;
+  }
+  if(!state.setupRequired)return;
+  const original=card.innerHTML;
+  const heading=document.querySelector(".login-heading h2");
+  if(heading)heading.textContent="Create Initial Admin";
+  card.innerHTML=`
+    <div class="login-method-heading"><strong>Initial Admin Setup</strong>
+      <span>Set up the first administrator for SHARE Service360. This screen closes after the account is created.</span></div>
+    <form id="s360-initial-admin-form" autocomplete="off" style="display:grid;gap:12px">
+      <label for="s360-initial-name">Your name</label>
+      <input id="s360-initial-name" name="display_name" autocomplete="name" required minlength="2" placeholder="Your full name">
+      <label for="s360-initial-login">Admin email or username</label>
+      <input id="s360-initial-login" name="login" autocomplete="username" required minlength="3" placeholder="Your email or username">
+      <label for="s360-initial-password">Choose password (12+ characters)</label>
+      <input id="s360-initial-password" name="password" type="password" autocomplete="new-password" required minlength="12">
+      <label for="s360-initial-repeat">Confirm password</label>
+      <input id="s360-initial-repeat" name="repeat" type="password" autocomplete="new-password" required minlength="12">
+      <label for="s360-initial-code">One-time activation code</label>
+      <input id="s360-initial-code" name="activation_code" type="password" required autocomplete="off" placeholder="Enter the code supplied to the platform owner">
+      <div class="login-error" id="s360-initial-error" role="alert"></div>
+      <button type="submit" class="primary-button">Create Initial Admin</button>
+    </form>`;
+  const form=card.querySelector("#s360-initial-admin-form");
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();
+    const error=card.querySelector("#s360-initial-error");
+    const button=form.querySelector('button[type="submit"]');
+    const data=Object.fromEntries(new FormData(form).entries());
+    if(data.password!==data.repeat){error.textContent="Passwords do not match.";return;}
+    button.disabled=true;
+    error.textContent="";
+    try{
+      const res=await fetch("/api/auth/initial-setup",{
+        method:"POST",credentials:"same-origin",
+        headers:{"content-type":"application/json","accept":"application/json"},
+        body:JSON.stringify({display_name:data.display_name,login:data.login,password:data.password,activation_code:data.activation_code})
+      });
+      const payload=await res.json().catch(()=>({}));
+      if(!res.ok)throw new Error(payload.error||"Unable to create initial Admin.");
+      card.innerHTML=original;
+      if(heading)heading.textContent="Sign in";
+      document.getElementById("login-id").value=data.login;
+      document.getElementById("login-password").value=data.password;
+      await signIn();
+    }catch(err){error.textContent=err.message||"Initial setup failed.";}
+    finally{button.disabled=false;}
+  });
+}
+initializeInitialAdminSetup();
+
 window.signIn =
   signIn;
 window.createAmbassadorFromForm=createAmbassadorFromForm;
