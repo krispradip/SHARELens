@@ -54,12 +54,12 @@ function applyNumbers(payload){
 }
 export async function loadCoreData(user){
   if(!isCorporateApiMode)return;
-  resetCoreData();
   const [core,metrics,ranks]=await Promise.all([
     apiRequest("/api/core/bootstrap"),
     apiRequest("/api/core/dashboard"),
     apiRequest("/api/core/leaderboard")
   ]);
+  resetCoreData();
   hydrateSubmissions(core.submissions||[]);
   hydrateManagementData(core);
   setAuthenticatedAmbassador(user,core.ambassador);
