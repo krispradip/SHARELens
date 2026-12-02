@@ -231,6 +231,13 @@ async function handler(req,res){
     }));
   }
   const editUser=/^\/api\/users\/([a-f0-9-]{36})$/.exec(path);
+  if(editUser&&req.method==="GET"){
+    if(actor.role!=="admin")throw fail(403,"Admin only");
+    const q=await pool.query("SELECT id,login,role,status,display_name FROM s360_users WHERE id=$1",[editUser[1]]);
+    if(!q.rowCount)throw fail(404,"User not found");
+    const scope=await pool.query("SELECT country,business_unit,brand,store FROM s360_user_scopes WHERE user_id=$1",[editUser[1]]);
+    return json(res,200,{user:q.rows[0],scopes:scope.rows});
+  }
   if(editUser&&req.method==="PATCH"){
     if(actor.role!=="admin")throw fail(403,"Admin only");
     const data=await body(req);
