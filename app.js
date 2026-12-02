@@ -27,7 +27,7 @@ import {
   participateInCampaignFormV012,
   reactToBroadcastFormV012,
   initializeV12Motion
-} from "./pages/ambassadorPages.js?v=0.14.3-service-pulse-qr";
+} from "./pages/ambassadorPages.js?v=0.14.4-service-pulse-report";
 
 import {
   renderBULeadHomeV012,
@@ -42,6 +42,7 @@ import {
   renderManagementAcquisitionV012,
   renderManagementSubmissionsV012,
   renderManagementRecognitionV012,
+  renderManagementServicePulseV012,
   toggleManagementCampaignComposerV012 as toggleManagementCampaignComposerStateV012,
   submitManagementCampaignFormV012,
   reviewManagementAmbassadorFormV012,
@@ -49,7 +50,7 @@ import {
   submitManagementTrainingEventFormV012,
   openManagementKnowledgeCheckModalStateV012,
   closeManagementKnowledgeCheckModalStateV012
-} from "./pages/managementPages.js?v=0.14.3-service-pulse-qr";
+} from "./pages/managementPages.js?v=0.14.4-service-pulse-report";
 
 import {
   recordLogin,
@@ -80,7 +81,7 @@ const app = document.getElementById("app");
    BUILD
 ========================================================= */
 
-const APP_VERSION = "0.14.3";
+const APP_VERSION = "0.14.4";
 const APP_BUILD_DATE = "02 Dec 2026";
 
 const SHARE_POINT_AED_VALUE = 0.10;
@@ -7632,7 +7633,7 @@ function renderCurrentPage() {
       "team-leaderboard": renderLeaderboardPage,
 
       "team-service-pulse":
-        servicePulsePage,
+        () => renderManagementServicePulseV012(false),
 
       "training-overview":
         () =>
@@ -7706,7 +7707,7 @@ function renderCurrentPage() {
       "group-leaderboard": renderLeaderboardPage,
 
       "service-pulse":
-        servicePulsePage,
+        () => renderManagementServicePulseV012(true),
 
       audit:
         auditPage,
