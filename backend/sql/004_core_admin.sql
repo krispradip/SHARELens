@@ -2,6 +2,8 @@
 -- Existing data and identities are preserved. Apply after 001, 002, 003.
 BEGIN;
 ALTER TABLE s360_users ADD COLUMN IF NOT EXISTS last_login_at timestamptz;
+ALTER TABLE s360_communications ADD COLUMN IF NOT EXISTS audience text NOT NULL DEFAULT 'All Ambassadors';
+ALTER TABLE s360_communications ADD COLUMN IF NOT EXISTS publisher_role text NOT NULL DEFAULT 'service';
 CREATE TABLE IF NOT EXISTS s360_ambassador_reviews (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   ambassador_id uuid NOT NULL REFERENCES s360_ambassadors(id),
