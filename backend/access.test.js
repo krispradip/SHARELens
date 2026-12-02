@@ -19,8 +19,11 @@ test("Ambassadors only read their own records",()=>{
   assert.equal(mayReadAmbassador({id:"amb-1",role:"ambassador"},[],a),true);
   assert.equal(mayReadAmbassador({id:"amb-2",role:"ambassador"},[],a),false);
 });
-test("programme leads require a matching scope to manage",()=>{
+test("programme leads manage all programme Ambassadors independent of scope",()=>{
   assert.equal(mayManageAmbassador({role:"service"},scope,a),true);
-  assert.equal(mayManageAmbassador({role:"service"},[],a),false);
+  assert.equal(mayManageAmbassador({role:"service"},[],a),true);
+  assert.equal(mayReadAmbassador({role:"service"},[],a),true);
+  assert.equal(mayReadAmbassador({role:"manager"},scope,a),true);
+  assert.equal(mayReadAmbassador({role:"manager"},[],a),false);
   assert.equal(mayManageAmbassador({role:"manager"},scope,a),false);
 });
