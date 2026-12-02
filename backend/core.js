@@ -231,26 +231,44 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
       generatedAt:new Date().toISOString()});
   }
   if(path==="/api/core/leaderboard"&&method==="GET"){
-    const all=await visibleAmbassadors(pool,actor);
-    const own=all.find(a=>a.user_id===actor.id);
-    let visible=all;
+    // Programme Lead / Admin: programme-wide; BU Lead: assigned scopes.
+    // Ambassador: their own country AND BU only, independently enforced by SQL.
+    let visible=await visibleAmbassadors(pool,actor);
+    let own=null;
     if(actor.role==="ambassador"){
-      const q=await pool.query("SELECT a.*,u.display_name,u.last_login_at FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id WHERE a.business_unit=$1",[own?.business_unit||""]);
+      own=visible.find(a=>a.user_id===actor.id);
+      if(!own)throw fail(403,"Ambassador profile not found");
+      const q=await pool.query(`SELECT a.*,u.display_name
+          FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id
+          WHERE a.business_unit=$1 AND a.country=$2 AND u.status='active'
+          ORDER BY a.share_ambassador_id`,[own.business_unit,own.country]);
       visible=q.rows;
     }
     const ids=visible.map(a=>a.id);
     const q=await pool.query(`SELECT ambassador_id,count(*)::int AS engagement_count FROM (
-       SELECT ambassador_id FROM s360_submissions WHERE ambassador_id=ANY($1::uuid[]) AND status NOT IN ('draft','rejected')
-       UNION ALL SELECT ambassador_id FROM s360_communication_responses WHERE ambassador_id=ANY($1::uuid[])
+       SELECT ambassador_id FROM s360_submissions WHERE ambassador_id=ANY($1::uuid[])
+         AND status NOT IN ('draft','rejected')
+         AND form_key NOT IN ('campaign-participation','broadcast-acknowledgement')
+       UNION ALL
+       SELECT ambassador_id FROM s360_communication_responses WHERE ambassador_id=ANY($1::uuid[])
      ) activity GROUP BY ambassador_id`,[ids]);
     const counts=new Map(q.rows.map(x=>[String(x.ambassador_id),x.engagement_count]));
-    const items=visible.map(a=>({ambassadorId:a.share_ambassador_id,ambassadorUuid:a.id,brand:a.brand,
-      country:a.country,businessUnit:a.business_unit,store:a.store,engagements:counts.get(String(a.id))||0}))
-      .sort((a,b)=>b.engagements-a.engagements||a.ambassadorId.localeCompare(b.ambassadorId))
+    const items=visible.map(a=>({
+      ambassadorId:actor.role==="ambassador"&&a.id!==own.id
+        ?"Ambassador •••"+a.share_ambassador_id.slice(-4):a.share_ambassador_id,
+      ambassadorUuid:actor.role==="ambassador"?undefined:a.id,
+      isSelf:actor.role==="ambassador"&&a.id===own.id,
+      brand:a.brand,country:a.country,businessUnit:a.business_unit,store:a.store,
+      engagements:counts.get(String(a.id))||0
+    })).sort((x,y)=>y.engagements-x.engagements||x.ambassadorId.localeCompare(y.ambassadorId))
       .map((x,i)=>({...x,rank:i+1}));
-    if(actor.role==="ambassador")return json(res,200,{metric:"recorded_engagements",own:items.find(x=>x.ambassadorUuid===own?.id)||null,
-      groupSize:items.length,items:[]}); // ambassador sees status, not peer personal data
-    return json(res,200,{metric:"recorded_engagements",items});
+    const ownRank=actor.role==="ambassador"?items.find(x=>x.isSelf)||null:null;
+    return json(res,200,{
+      metric:"recorded_engagements",scope:actor.role==="ambassador"
+        ?{country:own.country,businessUnit:own.business_unit}
+        :{type:actor.role==="manager"?"assigned_scopes":"all_programme"},
+      groupSize:items.length,own:ownRank,items
+    });
   }
   if(path==="/api/core/admin/health"&&method==="GET"){
     if(actor.role!=="admin")throw fail(403,"Admin only");
