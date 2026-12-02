@@ -243,7 +243,8 @@ async function handler(req,res){
     const name=assertValue(data.display_name,"display_name"),role=data.role;
     if(!["service","manager"].includes(role))throw fail(400,"Only Programme Leads and BU Leads may be created here");
     if(typeof data.password!=="string"||data.password.length<12)throw fail(400,"Password must have at least 12 characters");
-    const scopes=Array.isArray(data.scopes)?data.scopes:[];
+    // Programme Lead has one fixed programme identity and unrestricted country coverage.
+    const scopes=role==="service"?[{country:"*",business_unit:"SHARE",brand:"SHARE",store:"*"}]:(Array.isArray(data.scopes)?data.scopes:[]);
     if(!scopes.length||scopes.length>20)throw fail(400,"One or more organization scopes are required");
     for(const scope of scopes){
       if(!scopeColumns.every(k=>typeof scope[k]==="string"&&scope[k].trim()&&scope[k].length<=120))throw fail(400,"Each scope requires country, business_unit, brand and store");
@@ -278,7 +279,7 @@ async function handler(req,res){
     const role=data.role||q.rows[0].role;
     const status=data.status||q.rows[0].status;
     if(!["service","manager"].includes(role)||!["active","inactive"].includes(status))throw fail(400,"Invalid lead role or status");
-    const scopes=Array.isArray(data.scopes)?data.scopes:[];
+    const scopes=role==="service"?[{country:"*",business_unit:"SHARE",brand:"SHARE",store:"*"}]:(Array.isArray(data.scopes)?data.scopes:[]);
     if(scopes.length<1||scopes.length>20||scopes.some(x=>!scopeColumns.every(k=>typeof x[k]==="string"&&x[k].trim().length>0&&x[k].length<=120)))throw fail(400,"One or more valid organisation scopes are required");
     await transaction(async client=>{
       await client.query("UPDATE s360_users SET display_name=$1,role=$2,status=$3,updated_at=now() WHERE id=$4",[name,role,status,editUser[1]]);
