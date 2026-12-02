@@ -1,18 +1,19 @@
 import {apiRequest} from "../services/apiAuthClient.js";
 const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
-let integrations=[],health=null,audit=[],settings=[],manualRouting=null,error="",loaded=false;
+let integrations=[],health=null,audit=[],settings=[],manualRouting=null,scorePolicy=null,error="",loaded=false;
 export async function loadAdminOperations(){
   try{
-    const [a,b,c,d,e]=await Promise.all([
+    const [a,b,c,d,e,f]=await Promise.all([
       apiRequest("/api/core/admin/integrations"),apiRequest("/api/core/admin/health"),
       apiRequest("/api/core/admin/audit"),apiRequest("/api/core/admin/settings"),
-      apiRequest("/api/core/admin/manual-transaction-routing")
+      apiRequest("/api/core/admin/manual-transaction-routing"),
+      apiRequest("/api/core/scoring-policy")
     ]);
-    integrations=a.items||[];health=b;audit=c.items||[];settings=d.items||[];manualRouting=e;error="";loaded=true;
+    integrations=a.items||[];health=b;audit=c.items||[];settings=d.items||[];manualRouting=e;scorePolicy=f.policy;error="";loaded=true;
   }catch(e){error=e.message;loaded=true;}
   window.refreshAdminOps?.();
 }
-export function clearAdminOperations(){integrations=[];health=null;audit=[];settings=[];manualRouting=null;loaded=false;error="";}
+export function clearAdminOperations(){integrations=[];health=null;audit=[];settings=[];manualRouting=null;scorePolicy=null;loaded=false;error="";}
 export function renderAdminIntegrations(){
   return `<section class="page-heading"><span class="section-label">PLATFORM</span>
     <h1>Integrations & Health</h1><p>Manage external integration readiness and inspect SHARE Service360 diagnostics.</p></section>
@@ -54,6 +55,22 @@ export function renderAdminIntegrations(){
       <button type="button" class="small-button" onclick="s360ReloadAdminOps()">Refresh health</button>
     </section>
     <section class="dashboard-card" style="margin-top:18px">
+      <span class="section-label">PROGRAMME CONFIGURATION</span>
+      <h3>Ambassador scoring policy</h3>
+      <p>Only approved targets stored in PostgreSQL determine the composite score. There are no demonstration score baselines.</p>
+      <div class="dashboard-grid two">
+        ${[
+          ["campaignThreshold","Campaign participation target (%)"],
+          ["broadcastThreshold","Broadcast acknowledgement target (%)"],
+          ["feedbackMonthlyThreshold","Feedback + suggestions monthly target"],
+          ["wallMonthlyThreshold","SHARE Wall monthly target"]
+        ].map(([key,label])=>`<label>${label}<input id="s360-score-${key}" type="number" min="1" step="1"
+          style="display:block;width:100%;padding:9px"
+          value="${scorePolicy?.[key]??""}" placeholder="Not configured"></label>`).join("")}
+      </div>
+      <button type="button" class="small-button" onclick="s360SaveScorePolicy()">Save scoring policy</button>
+    </section>
+    <section class="dashboard-card" style="margin-top:18px">
       <h3>Platform Settings</h3><p>Safe UI settings are stored in PostgreSQL. Secrets must remain in Vault.</p>
       <div>${settings.map(x=>`<p><strong>${esc(x.key)}</strong>: ${esc(JSON.stringify(x.value))}</p>`).join("")||"No custom settings configured."}</div>
     </section>`;
@@ -85,5 +102,16 @@ export async function saveManualRouting(){
       body:{crm_enabled:false,fallback_enabled:enabled,fallback_email:address}});
     await loadAdminOperations();
     alert(result.notice||"Fallback routing settings saved.");
+  }catch(error){alert(error.message);}
+}
+
+export async function saveScoringPolicy(){
+  const keys=["campaignThreshold","broadcastThreshold","feedbackMonthlyThreshold","wallMonthlyThreshold"];
+  const values=Object.fromEntries(keys.map(k=>[k,Number(document.getElementById("s360-score-"+k)?.value)]));
+  if(keys.some(k=>!Number.isFinite(values[k])||values[k]<=0)){alert("All four targets must be greater than zero.");return;}
+  if(!confirm("Save these programme scoring targets to PostgreSQL? This changes live Ambassador performance calculations."))return;
+  try{
+    await apiRequest("/api/core/scoring-policy",{method:"PATCH",body:values});
+    await loadAdminOperations();
   }catch(error){alert(error.message);}
 }
