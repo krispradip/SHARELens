@@ -74,11 +74,12 @@ function escapeHtml(value = "") {
 }
 
 function formatNumber(value) {
-  return Number(value).toLocaleString();
+  return value === null || value === undefined || value === "" ? "—" : Number(value).toLocaleString();
 }
 
 // Presentation only: monetary figures are illustrative until sales integration.
 function formatSalesAed(value) {
+  if(value===null||value===undefined)return "Unavailable";
   const amount = Number(value);
   if (amount < 1000000) {
     return `AED ${Math.round(amount).toLocaleString("en-AE")}`;
@@ -180,12 +181,9 @@ function managementKpiCard(
   totalSalesAed = null
 ) {
 
-  const numeric =
-    typeof value === "number"
-      ? value
-      : Number(value);
+  const numeric = value == null ? null : Number(value);
 
-  const display =
+  const display = numeric == null ? "Unavailable" :
     suffix === "%"
       ? `${numeric.toFixed(
           Number.isInteger(numeric)
@@ -814,18 +812,9 @@ export function renderProgrammeLeadHomeV012() {
    approved transactional database and external systems.
 ========================================================= */
 
-function scopedAmbassadors(
-  programmeLead
-) {
-
-  return programmeLead
-    ? MANAGEMENT_AMBASSADORS
-    : MANAGEMENT_AMBASSADORS
-        .filter(
-          item =>
-            item.bu ===
-            "Entertainment"
-        );
+function scopedAmbassadors(programmeLead) {
+  // Backend enforces organisation access and returns only authorised Ambassadors.
+  return MANAGEMENT_AMBASSADORS;
 }
 
 
@@ -1423,9 +1412,7 @@ function campaignComposer(
           <span>Audience</span>
           <select id="mgmt-campaign-audience">
             <option>
-              ${programmeLead
-                ? "All Ambassadors"
-                : "Entertainment UAE"
+              ${"All Ambassadors"
               }
             </option>
             ${[...new Set(scopedAmbassadors(programmeLead).map(item => item.brand))]
