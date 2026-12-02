@@ -230,6 +230,29 @@ async function handler(req,res){
       return {id:uid,login,role};
     }));
   }
+  const editUser=/^\/api\/users\/([a-f0-9-]{36})$/.exec(path);
+  if(editUser&&req.method==="PATCH"){
+    if(actor.role!=="admin")throw fail(403,"Admin only");
+    const data=await body(req);
+    const q=await pool.query("SELECT id,role,status FROM s360_users WHERE id=$1",[editUser[1]]);
+    if(!q.rowCount)throw fail(404,"User not found");
+    if(q.rows[0].role==="admin")throw fail(403,"Administrator accounts require a separate privileged change process");
+    const name=assertValue(data.display_name,"display_name");
+    const role=data.role||q.rows[0].role;
+    const status=data.status||q.rows[0].status;
+    if(!["service","manager"].includes(role)||!["active","inactive"].includes(status))throw fail(400,"Invalid lead role or status");
+    const scopes=Array.isArray(data.scopes)?data.scopes:[];
+    if(scopes.length<1||scopes.length>20||scopes.some(x=>!scopeColumns.every(k=>typeof x[k]==="string"&&x[k].trim().length>0&&x[k].length<=120)))throw fail(400,"One or more valid organisation scopes are required");
+    await transaction(async client=>{
+      await client.query("UPDATE s360_users SET display_name=$1,role=$2,status=$3,updated_at=now() WHERE id=$4",[name,role,status,editUser[1]]);
+      await client.query("DELETE FROM s360_user_scopes WHERE user_id=$1",[editUser[1]]);
+      for(const x of scopes)await client.query("INSERT INTO s360_user_scopes(user_id,country,business_unit,brand,store) VALUES($1,$2,$3,$4,$5)",
+        [editUser[1],...scopeColumns.map(k=>x[k].trim())]);
+      await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[editUser[1]]);
+      await audit(client,actor,"user.update",editUser[1],{role,status,scopes});
+    });
+    return json(res,200,{ok:true});
+  }
   if(path==="/api/users/reset-password"&&req.method==="POST"){
     if(actor.role!=="admin")throw fail(403,"Permission denied");
     const data=await body(req);
@@ -382,6 +405,23 @@ async function handler(req,res){
     if(req.method==="GET"&&!action){
       if(!mayReadAmbassador(actor,scopes,ambassador))throw fail(403,"Permission denied");
       return json(res,200,{ambassador});
+    }
+    if(req.method==="PATCH"&&!action){
+      if(!mayManageAmbassador(actor,scopes,ambassador))throw fail(403,"Permission denied");
+      const input=await body(req);
+      const updatedProfile=normalizeProfile({...ambassador,...input});
+      if(actor.role!=="admin"&&!matchesScope(scopes,updatedProfile))throw fail(403,"Cannot transfer an Ambassador outside your authorised scope");
+      const name=assertValue(input.display_name||ambassador.display_name,"display_name");
+      await transaction(async client=>{
+        await client.query(`UPDATE s360_ambassadors SET employer=$1,business_unit=$2,brand=$3,store=$4,country=$5,
+          external_staff_id=$6,manager_name=$7,updated_at=now() WHERE id=$8`,
+          [updatedProfile.employer,updatedProfile.business_unit,updatedProfile.brand,updatedProfile.store,updatedProfile.country,
+          updatedProfile.external_staff_id,updatedProfile.manager_name,id]);
+        await client.query("UPDATE s360_users SET display_name=$1,updated_at=now() WHERE id=$2",[name,ambassador.user_id]);
+        await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[ambassador.user_id]);
+        await audit(client,actor,"ambassador.update",ambassador.user_id,{ambassadorId:id,from:{country:ambassador.country,business_unit:ambassador.business_unit,brand:ambassador.brand,store:ambassador.store},to:updatedProfile});
+      });
+      return json(res,200,{ok:true});
     }
     if(req.method==="POST"&&action){
       if(!mayManageAmbassador(actor,scopes,ambassador))throw fail(403,"Permission denied");
