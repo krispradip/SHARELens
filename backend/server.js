@@ -326,8 +326,9 @@ async function handler(req,res){
   if(path==="/api/submissions"&&req.method==="GET"){
     const ids=await visibleAmbassadorIds(pool,actor);
     const result=await pool.query(`SELECT s.id,s.form_key,s.form_version,s.status,s.answers,s.activity_at,s.received_at,
-        s.country,s.business_unit,s.brand,s.store,s.ambassador_id,a.share_ambassador_id,a.user_id
+        s.country,s.business_unit,s.brand,s.store,s.ambassador_id,a.share_ambassador_id,a.user_id,d.state AS delivery_state,d.crm_reference
       FROM s360_submissions s JOIN s360_ambassadors a ON a.id=s.ambassador_id
+      LEFT JOIN s360_manual_transaction_delivery d ON d.submission_id=s.id
       WHERE s.ambassador_id=ANY($1::uuid[])
       ORDER BY s.activity_at DESC LIMIT 500`,[ids]);
     return json(res,200,{items:result.rows});
