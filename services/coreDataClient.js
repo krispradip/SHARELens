@@ -87,6 +87,7 @@ export async function loadCoreData(user){
   const mean=arr=>arr.length?Math.round(10*arr.reduce((a,b)=>a+b,0)/arr.length)/10:null;
   const pulseForUser=id=>mean(pulseByAmbassador.get(String(id))||[]);
   const pulseForGroup=rows=>mean(rows.flatMap(a=>pulseByAmbassador.get(String(a.user_id))||[]));
+  const scoreForGroup=rows=>mean(rows.map(a=>scoreByAmbassador.get(a.id)).filter(v=>v!==null&&v!==undefined&&Number.isFinite(Number(v))));
   const allPulseValues=[...pulseByAmbassador.values()].flat();
   const overallPulse=mean(allPulseValues);
   if(user.role==="ambassador")AMBASSADOR_KPIS.servicePulse.actual=overallPulse;
@@ -96,8 +97,8 @@ export async function loadCoreData(user){
     id:a.id,name:a.display_name||a.share_ambassador_id,staffId:a.share_ambassador_id,
     bu:a.business_unit,brand:a.brand,store:a.store,country:a.country,
     accountStatus:a.status,
-    lastLogin:a.last_login_at||"",score:scoreByAmbassador.get(a.id)??null,activity:a.last_login_at && Date.now()-new Date(a.last_login_at).getTime()<=60*86400000?"Active":"Needs inactivity review",sharePerformance:null,ambassadorPerformance:null,
-    acquisition:null,salesPenetration:null,servicePulse:pulseForUser(a.user_id),trainingCompletion:null,knowledgeScore:null
+    lastLogin:a.last_login_at||"",score:scoreByAmbassador.get(a.id)??null,activity:a.last_login_at && Date.now()-new Date(a.last_login_at).getTime()<=60*86400000?"Active":"Needs inactivity review",sharePerformance:null,
+    acquisition:null,salesPenetration:null,servicePulse:pulseForUser(a.user_id),ambassadorPerformance:scoreByAmbassador.get(a.id)??null,trainingCompletion:null,knowledgeScore:null
   })));
   MANAGEMENT_SUBMISSIONS.splice(0,MANAGEMENT_SUBMISSIONS.length);
   const labelMap=[["feedback","Feedback"],["suggestion","Suggestions"],["share-wall","SHARE Wall"],
@@ -120,18 +121,31 @@ export async function loadCoreData(user){
     }
     return [...by].map(([name,rows])=>({
       name,ambassadors:rows.length,activeRate:activeRate(rows),
-      sharePerformance:null,ambassadorPerformance:null,salesPenetration:null,servicePulse:pulseForGroup(rows)
+      sharePerformance:null,ambassadorPerformance:scoreForGroup(rows),salesPenetration:null,servicePulse:pulseForGroup(rows)
     })).sort((a,b)=>a.name.localeCompare(b.name));
   };
   BU_LEAD_DASHBOARD.brands=grouping("brand");
   PROGRAMME_LEAD_DASHBOARD.businessUnits=grouping("business_unit");
   for(const model of [BU_LEAD_DASHBOARD,PROGRAMME_LEAD_DASHBOARD]){
+    model.ambassadorPerformance=scoreForGroup(people);
     model.activeAmbassadors=people.filter(recentlyActive).length;
     model.activeRate=activeRate(people);
   }
   for(const model of [BU_LEAD_DASHBOARD,PROGRAMME_LEAD_DASHBOARD])model.servicePulse=overallPulse;
   PROGRAMME_LEAD_DASHBOARD.servicePulseSummary.score=overallPulse;
   PROGRAMME_LEAD_DASHBOARD.servicePulseSummary.assessments=allPulseValues.length;
+  // Compliant-store percentage applies only to stores with actual Service Pulse assessments.
+  const stores=new Map();
+  for(const person of people){
+    const key=[person.country,person.business_unit,person.brand,person.store].join("|");
+    const scores=pulseByAmbassador.get(String(person.user_id))||[];
+    if(!scores.length)continue;
+    if(!stores.has(key))stores.set(key,[]);
+    stores.get(key).push(...scores);
+  }
+  const scoredStores=[...stores.values()].map(mean).filter(x=>x!==null);
+  PROGRAMME_LEAD_DASHBOARD.servicePulseSummary.compliantStores=scoredStores.length?
+    Math.round(100*scoredStores.filter(x=>x>=85).length/scoredStores.length):null;
   MANAGEMENT_ONBOARDING.splice(0,MANAGEMENT_ONBOARDING.length);
   MANAGEMENT_ONBOARDING.push(...people.map(a=>({
     id:a.id,name:a.display_name||a.share_ambassador_id,brand:a.brand,store:a.store,
