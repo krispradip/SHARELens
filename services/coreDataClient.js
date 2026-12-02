@@ -74,6 +74,7 @@ export async function loadCoreData(user){
   MANAGEMENT_AMBASSADORS.push(...(core.ambassadors||[]).map(a=>({
     id:a.id,name:a.display_name||a.share_ambassador_id,staffId:a.share_ambassador_id,
     bu:a.business_unit,brand:a.brand,store:a.store,country:a.country,
+    accountStatus:a.status,
     lastLogin:a.last_login_at||"",activity:a.last_login_at && Date.now()-new Date(a.last_login_at).getTime()<=60*86400000?"Active":"Needs inactivity review",sharePerformance:null,ambassadorPerformance:null,
     acquisition:null,salesPenetration:null,servicePulse:null,trainingCompletion:null,knowledgeScore:null
   })));
