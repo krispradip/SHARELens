@@ -1,6 +1,6 @@
 /** Production API role checks. Never trust a role supplied by the browser. */
 export function canManageAmbassadors(role) {
-  return role === "admin" || role === "service";
+  return role === "admin";
 }
 export function canResetPassword(role) {
   return role === "admin";
@@ -20,6 +20,5 @@ export function mayReadAmbassador(actor, scopes, ambassador) {
   return false;
 }
 export function mayManageAmbassador(actor, scopes, ambassador) {
-  return actor.role === "admin" ||
-    actor.role === "service";
+  return actor.role === "admin";
 }
