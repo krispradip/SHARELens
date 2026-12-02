@@ -64,6 +64,8 @@ import {
 import { getUserContext } from "./services/userContextService.js";
 import { canAccessRoute } from "./services/rolePolicy.js";
 import { isCorporateApiMode, apiLogin, apiLogout, apiChangePassword, clearApiSession } from "./services/apiAuthClient.js";
+import {loadCoreData,resetCoreData} from "./services/coreDataClient.js";
+import {apiRequest} from "./services/apiAuthClient.js";
 import {renderAmbassadorManagementPage,loadAmbassadorManagement,createAmbassadorFromForm,changeAmbassadorStatus,resetAmbassadorManagement} from "./pages/ambassadorManagementPage.js";
 import {renderUserManagementPage,loadUserManagement,createLeadAccount,resetLeadPassword,clearUserManagement} from "./pages/userManagementPage.js";
 import { getAmbassadorScoreSnapshotV012 } from "./services/ambassadorScoreService.js";
@@ -1576,6 +1578,7 @@ async function signIn() {
         catch(e){await apiLogout();throw e;}
         user.must_change_password=false;
       }
+      await loadCoreData(user);
       authenticatedUser=user;
       testingUsers[role]={...testingUsers[role],name:user.display_name,login:user.login,initials:user.display_name.split(/\s+/).map(p=>p[0]||"").join("").slice(0,2).toUpperCase()};
       loginAsRole(role);
@@ -1699,6 +1702,7 @@ function loginAsRole(role) {
 async function signOut() {
   if(isCorporateApiMode){try{await apiLogout();}catch{clearApiSession();}}
   authenticatedUser=null;
+  resetCoreData();
   resetAmbassadorManagement();
   clearUserManagement();
   location.reload();
@@ -8844,3 +8848,19 @@ document.addEventListener(
 
   }
 );
+
+// Restore authenticated HttpOnly session after a refresh without browser storage.
+if(isCorporateApiMode){
+ (async()=>{
+   try{
+     const state=await apiRequest("/api/auth/me");
+     const user=state.user;
+     if(!user||user.must_change_password)return;
+     await loadCoreData(user);
+     authenticatedUser=user;
+     testingUsers[user.role]={...testingUsers[user.role],name:user.display_name,login:user.login,
+       initials:user.display_name.split(/\\s+/).map(x=>x[0]||"").join("").slice(0,2).toUpperCase()};
+     loginAsRole(user.role);
+   }catch(error){/* Browser remains on the login page; no cached authentication. */}
+ })();
+}
