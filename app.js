@@ -8739,3 +8739,20 @@ if(isCorporateApiMode){
    }catch(error){/* Browser remains on the login page; no cached authentication. */}
  })();
 }
+
+// Refresh read models from PostgreSQL for new campaigns/notifications and dashboard changes.
+// Do not interrupt an Ambassador who is completing a form.
+if(isCorporateApiMode){
+  const refreshablePages=new Set(["home","communications","reports","manager-communications","group-communications",
+    "team-leaderboard","group-leaderboard","engagement-leaderboard","group-recognition",
+    "team-performance","group-performance"]);
+  let refreshing=false;
+  setInterval(async()=>{
+    if(!authenticatedUser||refreshing||document.visibilityState!=="visible"||!refreshablePages.has(currentPage))return;
+    if(document.activeElement&&["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName))return;
+    refreshing=true;
+    try{await loadCoreData(authenticatedUser);renderCurrentPage();}
+    catch(error){console.warn("SHARE Service360 refresh failed; existing view retained.");}
+    finally{refreshing=false;}
+  },20000);
+}
