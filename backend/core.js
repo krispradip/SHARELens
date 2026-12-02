@@ -62,6 +62,23 @@ function legacyComm(c,participated=0,sent=0) {
 const sendError=(fail,message,status=400)=>{throw fail(status,message)};
 export async function handleCore({req,res,url,path,actor,pool,json,body,fail,audit}) {
   const method=req.method;
+  if(path==="/api/core/notifications/read"&&method==="GET"){
+    if(actor.role!=="ambassador")throw fail(403,"Ambassador only");
+    const own=(await visibleAmbassadors(pool,actor))[0];
+    const q=await pool.query("SELECT communication_id FROM s360_notification_reads WHERE ambassador_id=$1",[own?.id||null]);
+    return json(res,200,{ids:q.rows.map(x=>x.communication_id)});
+  }
+  const readNotification=/^\/api\/core\/notifications\/([0-9a-f-]{36})\/read$/i.exec(path);
+  if(readNotification&&method==="POST"){
+    if(actor.role!=="ambassador")throw fail(403,"Ambassador only");
+    const own=(await visibleAmbassadors(pool,actor))[0];
+    if(!own)throw fail(403,"Ambassador profile missing");
+    const id=readNotification[1];
+    const assigned=await pool.query("SELECT 1 FROM s360_communication_audience WHERE communication_id=$1 AND ambassador_id=$2",[id,own.id]);
+    if(!assigned.rowCount)throw fail(403,"Notification is not assigned to you");
+    await pool.query("INSERT INTO s360_notification_reads(communication_id,ambassador_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[id,own.id]);
+    return json(res,200,{ok:true});
+  }
   if(path==="/api/core/bootstrap"&&method==="GET"){
     const visible=await visibleAmbassadors(pool,actor);
     const ids=visible.map(a=>a.id);
