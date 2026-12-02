@@ -65,7 +65,7 @@ import { getUserContext } from "./services/userContextService.js";
 import { canAccessRoute } from "./services/rolePolicy.js";
 import { isCorporateApiMode, apiLogin, apiLogout, apiChangePassword, clearApiSession } from "./services/apiAuthClient.js";
 import {loadAmbassadorRequests,submitAmbassadorRequest,decideAmbassadorRequest,clearAmbassadorRequests,getAmbassadorRequests} from "./services/ambassadorRequestsService.js";
-import {loadCoreData,refreshCoreData,resetCoreData} from "./services/coreDataClient.js";
+import {loadCoreData,refreshCoreData,resetCoreData,currentLeaderboard} from "./services/coreDataClient.js";
 import {renderAdminIntegrations,renderAdminAudit,loadAdminOperations,clearAdminOperations,testAdminIntegration,setAdminIntegration,saveManualRouting,saveScoringPolicy,selectIntegrationConfig,saveIntegrationConfig} from "./pages/adminOpsPage.js";
 import {renderLeaderboardPage,renderLeaderboardCard} from "./pages/leaderboardPage.js";
 import {apiRequest} from "./services/apiAuthClient.js";
@@ -2789,95 +2789,30 @@ function homeMetric(
 ========================================================= */
 
 function ambassadorPerformance() {
-
-  return `
-    ${pageTitle(
-      "PERFORMANCE",
-      "My Performance",
-      "Understand your performance, what is driving it and what to do next."
-    )}
-
-
-    <div class="dashboard-grid four">
-
-      ${metricCard(
-        "Performance Score",
-        "86%",
-        "Overall service performance",
-        metricDefinitions.performance
-      )}
-
-      ${metricCard(
-        "Service Quality",
-        "86%",
-        "Customer handling",
-        metricDefinitions.serviceQuality
-      )}
-
-      ${metricCard(
-        "SOP Adherence",
-        "92%",
-        "Process adherence",
-        metricDefinitions.sop
-      )}
-
-      ${metricCard(
-        "Compliance",
-        "100%",
-        "Mandatory controls",
-        metricDefinitions.compliance
-      )}
-
-    </div>
-
-
-    <section class="dashboard-card">
-
-      <div class="table-heading-with-controls">
-
-        <div>
-
-          <span class="section-label">
-            RECENT CUSTOMER INTERACTIONS
-          </span>
-
-          <h3>
-            Your latest interactions
-          </h3>
-
-          <p>
-            Showing 3 most recent of 12 assessed interactions.
-            The 86% Overall Performance Score is calculated across all 12 assessed interactions, not only the three shown below.
-          </p>
-
-        </div>
-
-        ${periodControls()}
-
+  if(isCorporateApiMode){
+    const score=getAmbassadorScoreSnapshotV012();
+    const board=currentLeaderboard();
+    const card=(label,value,detail)=>`<section class="dashboard-card metric-card">
+      <span>${label}</span><strong>${value}</strong><small>${detail}</small>
+    </section>`;
+    return `${pageTitle("MY SHARE","My Performance","Your actual recorded SHARE Ambassador activities. No legacy customer-service interaction scores.")}
+      <div class="dashboard-grid four">
+        ${card("Ambassador Engagement Score",score.ambassadorPerformanceScore===null?"Awaiting configuration":score.ambassadorScoreDisplay+"%",
+          score.scoringPolicy?"Based on programme targets set by Platform Admin":"Platform Admin must configure the scoring policy")}
+        ${card("Campaign Participation",score.campaignAvailable?score.campaignRate+"%":"No campaigns assigned",
+          score.campaignParticipated+" of "+score.campaignAvailable+" campaigns participated")}
+        ${card("Broadcast Acknowledgement",score.broadcastsSent?score.acknowledgementRate+"%":"No broadcasts assigned",
+          score.broadcastsAcknowledged+" of "+score.broadcastsSent+" broadcasts acknowledged")}
+        ${card("Feedback & Suggestions",String(score.counts.combined),
+          "Current calendar month · "+score.counts.feedbackCount+" feedback / "+score.counts.suggestionCount+" suggestions")}
+        ${card("SHARE Wall Submissions",String(score.wallSubmitted),"Current calendar month")}
+        ${card("Engagement Rank",board?.own?"#"+board.own.rank+" of "+board.groupSize:"Not available",
+          "Based on real eligible activity recorded in PostgreSQL")}
       </div>
-
-
-      <div class="interaction-header">
-
-        <span>Interaction</span>
-        <span>Channel / Duration</span>
-        <span>Process</span>
-        <span>Score</span>
-        <span>Status</span>
-        <span>Action</span>
-
-      </div>
-
-
-      ${interactions
-        .map(interactionBlock)
-        .join("")}
-
-    </section>
-  `;
-
+      ${renderLeaderboardCard({compact:true})}`;
+  }
+  return `${pageTitle("MY SHARE","My Performance","Programme participation and completed activities.")}${renderLeaderboardCard({compact:true})}`;
 }
-
 
 function periodControls() {
 
