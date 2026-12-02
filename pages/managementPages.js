@@ -17,6 +17,7 @@ import {
 } from "../data/managementData.js";
 
 import { getInteractionSnapshot } from "../services/interactionMetricsService.js";
+import {isCorporateApiMode} from "../services/apiAuthClient.js";
 
 import {
   getCreatedCampaigns,
@@ -2032,7 +2033,7 @@ export function renderManagementAcquisitionV012(
 
               <div>
                 <span>Members</span>
-                <strong>${item.acquisition}</strong>
+                <strong>${item.acquisition??"Unavailable"}</strong>
               </div>
 
               <div>
@@ -2150,8 +2151,8 @@ export function renderManagementRecognitionV012() {
                   </div>
 
                   <div>
-                    <span>Performance</span>
-                    <strong>${item.performance}%</strong>
+                    <span>${isCorporateApiMode?"Recorded engagements":"Performance"}</span>
+                    <strong>${item.performance??"Unavailable"}${isCorporateApiMode?"":"%"}</strong>
                   </div>
 
                   <div>
