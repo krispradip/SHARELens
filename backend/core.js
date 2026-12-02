@@ -15,8 +15,19 @@ async function visibleAmbassadors(pool,actor) {
     const own=await pool.query("SELECT a.*,u.display_name,u.last_login_at FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id WHERE a.user_id=$1",[actor.id]);
     return own.rows;
   }
-  const q=await pool.query("SELECT a.*,u.display_name,u.last_login_at FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 10000");
-  return hasRole(actor,"admin","service")?q.rows:q.rows.filter(a=>matchesScope(scopes,a));
+  if(hasRole(actor,"admin","service")){
+    const q=await pool.query("SELECT a.*,u.display_name,u.last_login_at FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 10000");
+    return q.rows;
+  }
+  const q=await pool.query(`SELECT a.*,u.display_name,u.last_login_at
+    FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id
+    WHERE EXISTS (SELECT 1 FROM s360_user_scopes x WHERE x.user_id=$1
+      AND (x.country='*' OR x.country=a.country)
+      AND (x.business_unit='*' OR x.business_unit=a.business_unit)
+      AND (x.brand='*' OR x.brand=a.brand)
+      AND (x.store='*' OR x.store=a.store))
+    ORDER BY a.created_at DESC LIMIT 10000`,[actor.id]);
+  return q.rows;
 }
 async function accessibleIds(pool,actor){
   return (await visibleAmbassadors(pool,actor)).map(a=>a.id);
@@ -55,7 +66,7 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
     const ids=visible.map(a=>a.id);
     const own=visible.find(a=>a.user_id===actor.id)||null;
     const [submissions,comms,training]=await Promise.all([
-      pool.query("SELECT s.id,s.form_key,s.status,s.answers,s.activity_at,s.received_at,s.ambassador_id,a.share_ambassador_id,a.user_id,a.country,a.business_unit,a.brand,a.store FROM s360_submissions s JOIN s360_ambassadors a ON a.id=s.ambassador_id ORDER BY s.activity_at DESC LIMIT 10000"),
+      pool.query("SELECT s.id,s.form_key,s.status,s.answers,s.activity_at,s.received_at,s.ambassador_id,a.share_ambassador_id,a.user_id,a.country,a.business_unit,a.brand,a.store FROM s360_submissions s JOIN s360_ambassadors a ON a.id=s.ambassador_id WHERE s.ambassador_id=ANY($1::uuid[]) ORDER BY s.activity_at DESC LIMIT 10000",[ids]),
       pool.query("SELECT c.*,count(distinct ca.ambassador_id)::int AS sent,count(distinct cr.ambassador_id)::int AS participated FROM s360_communications c LEFT JOIN s360_communication_audience ca ON ca.communication_id=c.id LEFT JOIN s360_communication_responses cr ON cr.communication_id=c.id GROUP BY c.id ORDER BY c.created_at DESC LIMIT 1000"),
       actor.role==="ambassador"
         ? pool.query("SELECT t.* FROM s360_training_events t JOIN s360_training_participation p ON p.event_id=t.id WHERE p.ambassador_id=$1 ORDER BY t.created_at DESC LIMIT 1000",[own?.id||null])
