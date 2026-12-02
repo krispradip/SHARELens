@@ -522,24 +522,24 @@ function campaignCard(data, route, programmeLead = false) {
       <div class="v12-management-mini-grid">
         <div>
           <span>Active campaigns</span>
-          <strong>${data.active + activity.publishedCampaigns}</strong>
+          <strong>${isCorporateApiMode ? activity.publishedCampaigns : data.active + activity.publishedCampaigns}</strong>
         </div>
 
         <div>
-          <span>Participation (baseline)</span>
-          <strong>${data.participationRate}%</strong>
+          <span>Participation</span>
+          <strong>${data.participationRate == null ? "Not available" : data.participationRate+"%"}</strong>
         </div>
 
         ${data.broadcasts != null
           ? `
             <div>
               <span>Broadcasts</span>
-              <strong>${data.broadcasts + activity.publishedBroadcasts}</strong>
+              <strong>${isCorporateApiMode ? activity.publishedBroadcasts : data.broadcasts + activity.publishedBroadcasts}</strong>
             </div>
 
             <div>
-              <span>Acknowledgement (baseline)</span>
-              <strong>${data.acknowledgementRate}%</strong>
+              <span>Acknowledgement</span>
+              <strong>${data.acknowledgementRate == null ? "Not available" : data.acknowledgementRate+"%"}</strong>
             </div>
           `
           : `
@@ -618,7 +618,7 @@ function submissionCard(data, route, programmeLead = false) {
   const activity = getInteractionSnapshot(programmeLead);
 
   const entries = Object.entries(data).map(([key, value]) => [
-    key, value + (activity[key] || 0)
+    key, isCorporateApiMode ? (activity[key] ?? 0) : value + (activity[key] || 0)
   ]);
 
   return `
@@ -660,7 +660,7 @@ export function renderBULeadHomeV012() {
   return `
     ${managementHeader(
       "BU LEAD",
-      "Entertainment UAE Dashboard",
+      isCorporateApiMode ? "BU Lead Dashboard" : "Entertainment UAE Dashboard",
       "Manage Ambassador performance, participation, learning and programme activity across your brands.",
       d.scopeLabel
     )}
@@ -2059,10 +2059,7 @@ export function renderManagementSubmissionsV012(
   programmeLead = false
 ) {
 
-  const multiplier =
-    programmeLead
-      ? 8
-      : 1;
+  const multiplier = isCorporateApiMode ? 0 : programmeLead ? 8 : 1;
   const activity = getInteractionSnapshot(programmeLead);
   const nativeByType = {
     "Feedback": activity.feedback,
@@ -2089,15 +2086,13 @@ export function renderManagementSubmissionsV012(
 
                 <strong>
                   ${formatNumber(
-                    item.total *
-                    multiplier + (nativeByType[item.type] || 0)
+                    isCorporateApiMode ? (nativeByType[item.type] || 0) : item.total * multiplier + (nativeByType[item.type] || 0)
                   )}
                 </strong>
 
                 <div>
                   <span>
-                    ${item.awaitingReview *
-                    multiplier}
+                    ${isCorporateApiMode ? (item.awaitingReview == null ? "Not available" : item.awaitingReview) : item.awaitingReview * multiplier}
                     awaiting review
                   </span>
 
