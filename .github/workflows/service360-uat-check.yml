@@ -49,6 +49,9 @@ jobs:
           npm install --no-save playwright --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Exercise authenticated UI with Chromium
-        run: node backend/uat.browser.js
+        env:
+          S360_TEST_ADMIN_PASSWORD: Temporary#UAT-Only-12345
+          S360_TEST_AMB_PASSWORD: Ambassador#Safe-9876
+        run: node backend/browser-check.js
       - name: Build the same application Docker context used by corporate CI
         run: docker build -t share-service360-uat:check .
