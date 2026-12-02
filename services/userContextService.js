@@ -30,7 +30,7 @@ import {isCorporateApiMode as isProductionMode} from "./apiAuthClient.js";
 let liveContext = null;
 export function setAuthenticatedAmbassador(user,ambassador){
   if(!ambassador){liveContext=null;return;}
-  liveContext = {userId:user.id,staffId:ambassador.share_ambassador_id,shareId:ambassador.share_ambassador_id,
+  liveContext = {userId:user.id,staffId:ambassador.share_ambassador_id,loginId:ambassador.login||ambassador.share_ambassador_id,shareId:ambassador.share_membership_id||"",
     employeeId:ambassador.external_staff_id||"",name:user.display_name,initials:user.display_name.split(/\s+/).map(x=>x[0]).join("").slice(0,2),
     role:"Ambassador",country:ambassador.country,businessUnit:ambassador.business_unit,brand:ambassador.brand,
     store:ambassador.store,location:ambassador.store,manager:ambassador.manager_name||"",employer:ambassador.employer};
@@ -46,6 +46,7 @@ export function buildSubmissionContext(role = "ambassador") {
   return {
     userId: user.userId,
     staffId: user.staffId,
+    loginId: user.loginId,
     employeeId: user.employeeId,
     shareId: user.shareId,
     ambassadorName: user.name,
