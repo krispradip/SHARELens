@@ -6,6 +6,7 @@ import {randomBytes, createHash, timingSafeEqual} from "node:crypto";
 import argon2 from "argon2";
 import pg from "pg";
 import {handleCore,visibleAmbassadorIds} from "./core.js";
+import {runMigrations} from "./migrate.js";
 import {canManageAmbassadors,mayReadAmbassador,mayManageAmbassador,matchesScope} from "./access.js";
 
 const pool = new pg.Pool({connectionString:process.env.DATABASE_URL,
@@ -46,7 +47,7 @@ async function serveFrontend(url,res){
     let data=await readFile(file);
     if(parts[0]==="index.html"){
       let html=data.toString("utf8");
-      if(process.env.S360_API_MODE==="enabled"){
+      if(process.env.S360_API_MODE==="enabled" || (process.env.NODE_ENV==="production"&&Boolean(process.env.DATABASE_URL))){
         html=html.replace('name="share-service360-api-mode" content="disabled"','name="share-service360-api-mode" content="enabled"');
         html=html.replace(/<div class="test-accounts">[\s\S]*?<\/div>\s*<\/section>/,
           '<\/section>'); // Later replace the entire demo login markup in the dedicated UAT frontend.
@@ -450,6 +451,7 @@ const server=http.createServer(async(req,res)=>{
     return json(res,e.status||500,{error:e.status?e.message:"Internal server error"});
   }
 });
+await runMigrations();
 await bootstrap();
 server.listen(port,"0.0.0.0",()=>console.log(`SHARE Service360 API listening on ${port}`));
 process.on("SIGTERM",()=>server.close(()=>pool.end()));
