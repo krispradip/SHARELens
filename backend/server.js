@@ -95,6 +95,7 @@ const normalizeProfile=input=>({
   store:assertValue(input.store,"store"),
   country:assertValue(input.country,"country"),
   external_staff_id:clean(input.external_staff_id)||null,
+  share_membership_id:clean(input.share_membership_id)||null,
   manager_name:clean(input.manager_name)||null
 });
 async function getScopes(client,user){
@@ -441,10 +442,10 @@ async function handler(req,res){
       const profile=normalizeProfile(data),name=assertValue(data.display_name,"Full name");
       if(actor.role==="manager"&&!matchesScope(scopes,profile))throw fail(403,"Outside permitted scope");
       const result=await pool.query(`INSERT INTO s360_ambassador_requests
-      (request_type,requested_by,display_name,employer,country,business_unit,brand,store,external_staff_id,manager_name,reason)
-      VALUES('onboard',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+      (request_type,requested_by,display_name,employer,country,business_unit,brand,store,external_staff_id,manager_name,share_membership_id,reason)
+      VALUES('onboard',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
       [actor.id,name,profile.employer,profile.country,profile.business_unit,profile.brand,profile.store,
-       profile.external_staff_id,profile.manager_name,clean(data.reason,500)||null]);
+       profile.external_staff_id,profile.manager_name,profile.share_membership_id,clean(data.reason,500)||null]);
       await audit(pool,actor,"ambassador.request.onboard",null,{request_id:result.rows[0].id});
       return json(res,201,{id:result.rows[0].id,state:"pending"});
     }
@@ -486,9 +487,9 @@ async function handler(req,res){
           [loginId.toLowerCase(),hash,request.display_name]);
         userId=user.rows[0].id;
         const created=await client.query(`INSERT INTO s360_ambassadors
-          (user_id,share_ambassador_id,employer,country,business_unit,brand,store,external_staff_id,manager_name)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-          [userId,loginId,request.employer,request.country,request.business_unit,request.brand,request.store,request.external_staff_id,request.manager_name]);
+          (user_id,share_ambassador_id,employer,country,business_unit,brand,store,external_staff_id,manager_name,share_membership_id)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+          [userId,loginId,request.employer,request.country,request.business_unit,request.brand,request.store,request.external_staff_id,request.manager_name,request.share_membership_id]);
         ambassadorId=created.rows[0].id;
       }
       if(decision==="approve"&&request.request_type==="offboard"){
@@ -531,9 +532,9 @@ async function handler(req,res){
         VALUES($1,$2,'ambassador',$3,true,now()+interval '7 days') RETURNING id`,[login,hash,name]);
       const id=u.rows[0].id;
       const a=await client.query(`INSERT INTO s360_ambassadors
-        (user_id,share_ambassador_id,employer,business_unit,brand,store,country,external_staff_id,manager_name)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
-        RETURNING id,share_ambassador_id`,[id,ambassadorId,profile.employer,profile.business_unit,profile.brand,profile.store,profile.country,profile.external_staff_id,profile.manager_name]);
+        (user_id,share_ambassador_id,employer,business_unit,brand,store,country,external_staff_id,manager_name,share_membership_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        RETURNING id,share_ambassador_id`,[id,ambassadorId,profile.employer,profile.business_unit,profile.brand,profile.store,profile.country,profile.external_staff_id,profile.manager_name,profile.share_membership_id]);
       await audit(client,actor,"ambassador.create",id,{ambassadorId});
       return {ambassador:a.rows[0],user_id:id};
     }));
@@ -556,9 +557,9 @@ async function handler(req,res){
       const name=assertValue(input.display_name||ambassador.display_name,"display_name");
       await transaction(async client=>{
         await client.query(`UPDATE s360_ambassadors SET employer=$1,business_unit=$2,brand=$3,store=$4,country=$5,
-          external_staff_id=$6,manager_name=$7,updated_at=now() WHERE id=$8`,
+          external_staff_id=$6,manager_name=$7,share_membership_id=$8,updated_at=now() WHERE id=$9`,
           [updatedProfile.employer,updatedProfile.business_unit,updatedProfile.brand,updatedProfile.store,updatedProfile.country,
-          updatedProfile.external_staff_id,updatedProfile.manager_name,id]);
+          updatedProfile.external_staff_id,updatedProfile.manager_name,updatedProfile.share_membership_id,id]);
         await client.query("UPDATE s360_users SET display_name=$1,updated_at=now() WHERE id=$2",[name,ambassador.user_id]);
         await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[ambassador.user_id]);
         await audit(client,actor,"ambassador.update",ambassador.user_id,{ambassadorId:id,from:{country:ambassador.country,business_unit:ambassador.business_unit,brand:ambassador.brand,store:ambassador.store},to:updatedProfile});
