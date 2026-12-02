@@ -78,9 +78,9 @@ function dbFailureCategory(error) {
   if(/ssl|tls|certificate/i.test(String(error?.message||"")))return "db_tls";
   return "db_query_failed";
 }
-async function body(req){
+async function body(req,maxBytes=32768){
   let chunks=[],len=0;
-  for await(const part of req){len+=part.length;if(len>32768)throw fail(413,"Request too large");chunks.push(part);}
+  for await(const part of req){len+=part.length;if(len>maxBytes)throw fail(413,"Request too large");chunks.push(part);}
   try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw fail(400,"Invalid JSON");}
 }
 const clean=(s,max=120)=>typeof s==="string" ? s.trim().slice(0,max) : "";
@@ -245,6 +245,40 @@ async function handler(req,res){
     return json(res,200,{ok:true});
   }
   // Submission identity and scope are derived from the server session, never browser form metadata.
+  const fileMatch=/^\/api\/submissions\/([a-f0-9-]{36})\/files(?:\/([a-f0-9-]{36}))?$/.exec(path);
+  if(fileMatch){
+    const record=await pool.query("SELECT s.id,a.user_id,a.country,a.business_unit,a.brand,a.store FROM s360_submissions s JOIN s360_ambassadors a ON a.id=s.ambassador_id WHERE s.id=$1",[fileMatch[1]]);
+    if(!record.rowCount)throw fail(404,"Submission not found");
+    const scopes=await getScopes(pool,actor);
+    if(!mayReadAmbassador(actor,scopes,record.rows[0]))throw fail(403,"Permission denied");
+    if(req.method==="POST"&&!fileMatch[2]){
+      if(actor.role!=="ambassador"||record.rows[0].user_id!==actor.id)throw fail(403,"Only the submitting Ambassador can attach evidence");
+      const input=await body(req,8*1024*1024);
+      const filename=clean(input.filename,150);
+      const mime=clean(input.mime_type,80);
+      const allowed=new Set(["image/jpeg","image/png","image/webp","application/pdf"]);
+      if(!filename||!allowed.has(mime)||typeof input.base64!=="string"||input.base64.length>7500000)throw fail(400,"Unsupported or oversized evidence");
+      const content=Buffer.from(input.base64,"base64");
+      if(!content.length||content.length>5*1024*1024||content.toString("base64")!==input.base64.replace(/\s/g,""))throw fail(400,"Evidence must be valid base64 and at most 5 MiB");
+      const signature=mime==="application/pdf"?content.subarray(0,5).toString()==="%PDF-":
+        mime==="image/png"?content.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):
+        mime==="image/jpeg"?content[0]===255&&content[1]===216&&content[2]===255:
+        content.subarray(0,4).toString()==="RIFF"&&content.subarray(8,12).toString()==="WEBP";
+      if(!signature)throw fail(400,"File contents do not match the declared file type");
+      const result=await pool.query(`INSERT INTO s360_submission_files(submission_id,storage_key,filename,mime_type,byte_size,file_data,sha256)
+        VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,filename,mime_type,byte_size`,
+        [record.rows[0].id,"postgresql",filename,mime,content,content.length,sha(content)]);
+      return json(res,201,{item:result.rows[0]});
+    }
+    if(req.method==="GET"&&fileMatch[2]){
+      const file=await pool.query("SELECT filename,mime_type,file_data FROM s360_submission_files WHERE submission_id=$1 AND id=$2",[fileMatch[1],fileMatch[2]]);
+      if(!file.rowCount)throw fail(404,"Evidence not found");
+      const f=file.rows[0],safeName=String(f.filename).replace(/[^a-zA-Z0-9._-]/g,"_");
+      res.writeHead(200,{"content-type":"application/octet-stream","content-disposition":'attachment; filename="'+safeName+'"',"cache-control":"no-store","x-content-type-options":"nosniff"});
+      return res.end(f.file_data);
+    }
+    return json(res,405,{error:"Method not allowed"});
+  }
   const submissionEdit=/^\/api\/submissions\/([a-f0-9-]{36})$/.exec(path);
   if(submissionEdit&&req.method==="PATCH"){
     const q=await pool.query("SELECT s.*,a.user_id FROM s360_submissions s JOIN s360_ambassadors a ON a.id=s.ambassador_id WHERE s.id=$1",[submissionEdit[1]]);
