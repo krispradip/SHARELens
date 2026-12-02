@@ -16,6 +16,15 @@ const pool = new pg.Pool({connectionString:process.env.DATABASE_URL,
 const port = Number(process.env.PORT || 8080);
 const secureCookie = process.env.COOKIE_SECURE !== "false";
 const sessionHours = 8;
+const cookieName="s360_session";
+const cookieHeader=(token,maxAge)=>`${cookieName}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secureCookie?"; Secure":""}`;
+function sessionToken(req){
+ const bearer=/^Bearer ([A-Za-z0-9_-]{32,})$/.exec(req.headers.authorization||"");
+ if(bearer)return bearer[1];
+ const cookie=(req.headers.cookie||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(cookieName+"="));
+ return cookie?.slice(cookieName.length+1)||null;
+}
+
 const webRoot = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const allowedTopLevel = new Set(["index.html","app.js","style.css","showcase.html"]);
 const allowedFolders = new Set(["pages","data","styles","services"]);
@@ -92,11 +101,11 @@ async function getScopes(client,user){
   return q.rows;
 }
 async function actorFrom(req){
-  const match=/^Bearer ([A-Za-z0-9_-]{32,})$/.exec(req.headers.authorization||"");
-  if(!match)throw fail(401,"Authentication required");
-  const result=await pool.query(`SELECT u.id,u.login,u.role,u.status,u.display_name,u.must_change_password FROM s360_sessions s
+  const token=sessionToken(req);
+  if(!token||!/^[A-Za-z0-9_-]{32,}$/.test(token))throw fail(401,"Authentication required");
+  const result=await pool.query(`SELECT u.id,u.login,u.role,u.status,u.display_name,u.must_change_password,u.last_login_at FROM s360_sessions s
      JOIN s360_users u ON u.id=s.user_id
-     WHERE s.token_hash=$1 AND s.expires_at>now() AND u.status='active'`,[sha(match[1])]);
+     WHERE s.token_hash=$1 AND s.expires_at>now() AND u.status='active'`,[sha(token)]);
   if(!result.rowCount)throw fail(401,"Session expired or invalid");
   return result.rows[0];
 }
@@ -158,7 +167,7 @@ async function handler(req,res){
     await pool.query("UPDATE s360_users SET last_login_at=now() WHERE id=$1",[user.id]);
     const token=randomBytes(32).toString("base64url");
     await pool.query("INSERT INTO s360_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '8 hours')",[sha(token),user.id]);
-    return json(res,200,{token,expiresInSeconds:sessionHours*3600,user:{id:user.id,login:user.login,display_name:user.display_name,role:user.role,must_change_password:user.must_change_password}});
+    return json(res,200,{token,expiresInSeconds:sessionHours*3600,user:{id:user.id,login:user.login,display_name:user.display_name,role:user.role,must_change_password:user.must_change_password}},{"set-cookie":cookieHeader(token,sessionHours*3600)});
   }
   const actor=await actorFrom(req);
   if(path==="/api/auth/me"&&req.method==="GET")return json(res,200,{user:actor});
@@ -171,7 +180,7 @@ async function handler(req,res){
     await transaction(async client=>{
       const hash=await argon2.hash(data.new_password,{type:argon2.argon2id});
       await client.query("UPDATE s360_users SET password_hash=$1,must_change_password=false,temporary_password_expires_at=null,password_changed_at=now(),updated_at=now() WHERE id=$2",[hash,actor.id]);
-      await client.query("DELETE FROM s360_sessions WHERE user_id=$1 AND token_hash<>$2",[actor.id,sha(req.headers.authorization.slice(7))]);
+      await client.query("DELETE FROM s360_sessions WHERE user_id=$1 AND token_hash<>$2",[actor.id,sha(sessionToken(req))]);
       await audit(client,actor,"user.password-changed",actor.id);
     });
     return json(res,200,{ok:true,must_change_password:false});
@@ -189,9 +198,9 @@ async function handler(req,res){
     return json(res,200,{item});
   }
   if(path==="/api/auth/logout"&&req.method==="POST"){
-    const token=req.headers.authorization.slice(7);
+    const token=sessionToken(req);
     await pool.query("DELETE FROM s360_sessions WHERE token_hash=$1",[sha(token)]);
-    return json(res,200,{ok:true});
+    return json(res,200,{ok:true},{"set-cookie":cookieHeader("",0)});
   }
   if(path==="/api/users"&&req.method==="GET"){
     if(actor.role!=="admin")throw fail(403,"Permission denied");
