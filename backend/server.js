@@ -425,9 +425,12 @@ async function handler(req,res){
   if(path==="/api/ambassadors"&&req.method==="POST"){
     if(!canManageAmbassadors(actor.role))throw fail(403,"Permission denied");
     const data=await body(req),profile=normalizeProfile(data);
-    const login=assertValue(data.login,"login").toLowerCase();
+    // Ambassador identity is issued by SHARE Service360, never entered by the administrator.
+    // The same permanent identifier is used for login and is not recycled on deactivation.
+    const ambassadorId="S360-"+randomBytes(10).toString("hex").toUpperCase();
+    const login=ambassadorId.toLowerCase();
     const name=assertValue(data.display_name,"display_name");
-    const ambassadorId=assertValue(data.share_ambassador_id,"share_ambassador_id");
+    if(data.business_unit==="Tenant" && !clean(data.employer))throw fail(400,"Tenant name is required");
     const password=data.password;
     if(typeof password!=="string"||password.length<12)throw fail(400,"Password must have at least 12 characters");
     return json(res,201,await transaction(async client=>{
