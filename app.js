@@ -65,7 +65,7 @@ import { getUserContext } from "./services/userContextService.js";
 import { canAccessRoute } from "./services/rolePolicy.js";
 import { isCorporateApiMode, apiLogin, apiLogout, apiChangePassword, clearApiSession } from "./services/apiAuthClient.js";
 import {loadAmbassadorRequests,submitAmbassadorRequest,decideAmbassadorRequest,clearAmbassadorRequests,getAmbassadorRequests} from "./services/ambassadorRequestsService.js";
-import {loadCoreData,resetCoreData} from "./services/coreDataClient.js";
+import {loadCoreData,refreshCoreData,resetCoreData} from "./services/coreDataClient.js";
 import {renderAdminIntegrations,renderAdminAudit,loadAdminOperations,clearAdminOperations,testAdminIntegration,setAdminIntegration,saveManualRouting,saveScoringPolicy,selectIntegrationConfig,saveIntegrationConfig} from "./pages/adminOpsPage.js";
 import {renderLeaderboardPage,renderLeaderboardCard} from "./pages/leaderboardPage.js";
 import {apiRequest} from "./services/apiAuthClient.js";
@@ -8270,12 +8270,16 @@ async function runV12Submission(action, successMessage) {
     const submission =
       await action();
 
-    showToast(
-      `${successMessage} · ${submission.submissionId}`
-    );
-
-    if(isCorporateApiMode)await refreshCoreData(authenticatedUser);
+    if(isCorporateApiMode){
+      try{await refreshCoreData(authenticatedUser);}
+      catch(error){
+        console.error("Campaign/submission saved; dashboard refresh failed",error);
+        showToast("Submission saved. Dashboard refresh is temporarily unavailable; reload to see the latest figures.");
+        return;
+      }
+    }
     renderCurrentPage();
+    showToast(`${successMessage} · ${submission.submissionId}`);
 
   } catch (error) {
 
