@@ -63,7 +63,7 @@ import {
 } from "./services/managementActionService.js";
 import { getUserContext } from "./services/userContextService.js";
 import { canAccessRoute } from "./services/rolePolicy.js";
-import { isCorporateApiMode, apiLogin, apiLogout, clearApiSession } from "./services/apiAuthClient.js";
+import { isCorporateApiMode, apiLogin, apiLogout, apiChangePassword, clearApiSession } from "./services/apiAuthClient.js";
 import {renderAmbassadorManagementPage,loadAmbassadorManagement,createAmbassadorFromForm,changeAmbassadorStatus,resetAmbassadorManagement} from "./pages/ambassadorManagementPage.js";
 import {renderUserManagementPage,loadUserManagement,createLeadAccount,resetLeadPassword,clearUserManagement} from "./pages/userManagementPage.js";
 import { getAmbassadorScoreSnapshotV012 } from "./services/ambassadorScoreService.js";
@@ -1565,6 +1565,16 @@ async function signIn() {
       const role=user.role;
       if(!["admin","service","manager","ambassador"].includes(role)){
         clearApiSession();throw new Error("Your account has no supported role.");
+      }
+      if(user.must_change_password){
+        const next=prompt("First login: enter a new password (12 or more characters).");
+        if(next===null){await apiLogout();setLoginMessage("You must change your temporary password before continuing.");return;}
+        if(next.length<12){await apiLogout();setLoginMessage("Your new password must contain at least 12 characters.");return;}
+        const repeat=prompt("Confirm your new password:");
+        if(repeat!==next){await apiLogout();setLoginMessage("Passwords did not match. Sign in again to retry.");return;}
+        try {await apiChangePassword(password,next);}
+        catch(e){await apiLogout();throw e;}
+        user.must_change_password=false;
       }
       authenticatedUser=user;
       testingUsers[role]={...testingUsers[role],name:user.display_name,login:user.login,initials:user.display_name.split(/\s+/).map(p=>p[0]||"").join("").slice(0,2).toUpperCase()};
