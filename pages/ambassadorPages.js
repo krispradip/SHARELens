@@ -15,6 +15,7 @@ import {
 
 import { getUserContext } from "../services/userContextService.js";
 import { apiRequest, isCorporateApiMode } from "../services/apiAuthClient.js";
+import {currentLeaderboard} from "../services/coreDataClient.js";
 import { getAmbassadorScoreSnapshotV012 } from "../services/ambassadorScoreService.js";
 import {
   getPublishedCommunicationsForAmbassador
@@ -2681,7 +2682,9 @@ export function renderReportsV012() {
 ========================================================= */
 
 export function renderStatusV012() {
-  const user = USERS.ambassador;
+  const user = isCorporateApiMode ? getUserContext("ambassador") : USERS.ambassador;
+  const myRank=isCorporateApiMode?currentLeaderboard()?.own:null;
+  const groupSize=isCorporateApiMode?currentLeaderboard()?.groupSize:0;
 
   const lastLogin =
     getLastLogin(
@@ -2708,7 +2711,7 @@ export function renderStatusV012() {
           <div class="large-avatar">${escapeHtml(user.initials)}</div>
           <div>
             <h2>${escapeHtml(user.name)}</h2>
-            <p>${escapeHtml(user.accountStatus)}</p>
+            <p>${escapeHtml(user.accountStatus||"Active Ambassador")}</p>
           </div>
         </div>
 
@@ -2737,10 +2740,10 @@ export function renderStatusV012() {
         <div class="v12-journey-list">
           ${["Onboarded", "Mandatory Training", "Knowledge Check", "Personal QR Code"].map((step, index) => `
             <div>
-              <span class="v12-journey-check">✓</span>
+              <span class="v12-journey-check">${isCorporateApiMode&&index>0?"·":"✓"}</span>
               <div>
                 <strong>${index + 1}. ${step}</strong>
-                <span>Complete</span>
+                <span>${!isCorporateApiMode?"Complete":index===0?"Registered":index===1?getSubmissionsByType("physical-training").length?"In-store training recorded":"No completion recorded":index===2?getSubmissionsByType("knowledge-check").length?"Knowledge activity recorded":"Pending":"Adjust integration pending"}</span>
               </div>
             </div>
           `).join("")}
@@ -2748,8 +2751,9 @@ export function renderStatusV012() {
 
         <div class="v12-adjust-reference">
           <span>Personal acquisition attribution</span>
-          <strong>Adjust · ${escapeHtml(ACQUISITION.qrReference)}</strong>
+          <strong>${escapeHtml(ACQUISITION.qrReference?"Adjust · "+ACQUISITION.qrReference:"Adjust integration pending")}</strong>
         </div>
+        ${isCorporateApiMode?`<div class="v12-adjust-reference"><span>Engagement leaderboard status</span><strong>${myRank?"Rank "+myRank.rank+" of "+groupSize+" within "+escapeHtml(user.businessUnit):"No engagement ranking yet"}</strong></div>`:""}
       </section>
     </div>
 
