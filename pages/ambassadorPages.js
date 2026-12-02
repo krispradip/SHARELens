@@ -535,7 +535,7 @@ function ambassadorPerformanceCard() {
               data-decimals="${ambassadorScoreDecimals}"
               data-suffix="${ambassadorPerformanceScore===null?"":"%"}"
             >
-              ${ambassadorScoreDisplay}${ambassadorPerformanceScore===null?"":"%"}
+              ${ambassadorPerformanceScore===null?"Awaiting setup":ambassadorScoreDisplay+"%"}
             </div>
           </div>
         </div>
@@ -603,11 +603,11 @@ function ambassadorPerformanceCard() {
 
           <strong
             class="v12-subcard-value"
-            data-count-to="${acknowledgementRate}"
+            data-count-to="${broadcastsSent?acknowledgementRate:""}"
             data-decimals="0"
             data-suffix="%"
           >
-            ${acknowledgementRate}%
+            ${broadcastsSent?acknowledgementRate+"%":"No broadcasts"}
           </strong>
 
           <span>
@@ -2709,8 +2709,9 @@ export function renderStatusV012() {
         </div>
 
         <div class="v12-profile-list">
-          <div><span>Staff ID</span><strong>${escapeHtml(user.staffId)}</strong></div>
-          <div><span>SHARE ID</span><strong>${escapeHtml(user.shareId)}</strong></div>
+          <div><span>Service360 Login ID</span><strong>${escapeHtml(user.loginId||user.staffId)}</strong></div>
+          <div><span>SHARE Membership ID</span><strong>${escapeHtml(user.shareId||"Not provided")}</strong></div>
+          <div><span>Employer Staff ID</span><strong>${escapeHtml(user.employeeId||"Not provided")}</strong></div>
           <div><span>Country</span><strong>${escapeHtml(user.country)}</strong></div>
           <div><span>Business Unit</span><strong>${escapeHtml(user.businessUnit)}</strong></div>
           <div><span>Brand</span><strong>${escapeHtml(user.brand)}</strong></div>
@@ -2750,7 +2751,7 @@ export function renderStatusV012() {
       </section>
     </div>
 
-    <div class="dashboard-grid three">
+    ${!isCorporateApiMode?`<div class="dashboard-grid three">
       ${Object.values(SCORE_FAMILIES).map(family => `
         <section class="dashboard-card">
           <span class="section-label">SCORE FAMILY</span>
@@ -2761,6 +2762,6 @@ export function renderStatusV012() {
           <small>Final weighting remains configurable / to be confirmed.</small>
         </section>
       `).join("")}
-    </div>
+    </div>`:""}
   `;
 }
