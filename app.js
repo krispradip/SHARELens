@@ -69,7 +69,7 @@ import {loadCoreData,resetCoreData} from "./services/coreDataClient.js";
 import {renderAdminIntegrations,renderAdminAudit,loadAdminOperations,clearAdminOperations,testAdminIntegration,setAdminIntegration,saveManualRouting,saveScoringPolicy,selectIntegrationConfig,saveIntegrationConfig} from "./pages/adminOpsPage.js";
 import {renderLeaderboardPage,renderLeaderboardCard} from "./pages/leaderboardPage.js";
 import {apiRequest} from "./services/apiAuthClient.js";
-import {renderAmbassadorManagementPage,loadAmbassadorManagement,createAmbassadorFromForm,changeAmbassadorStatus,editAmbassador,resetAmbassadorManagement,toggleTenantName,resetAmbassadorPassword} from "./pages/ambassadorManagementPage.js";
+import {renderAmbassadorManagementPage,loadAmbassadorManagement,createAmbassadorFromForm,changeAmbassadorStatus,editAmbassador,resetAmbassadorManagement,toggleTenantName,resetAmbassadorPassword,setAmbassadorStatusFilter} from "./pages/ambassadorManagementPage.js";
 import {renderUserManagementPage,loadUserManagement,createLeadAccount,resetLeadPassword,editLeadUser,clearUserManagement,toggleLeadRoleFields} from "./pages/userManagementPage.js";
 import { getAmbassadorScoreSnapshotV012 } from "./services/ambassadorScoreService.js";
 
@@ -8686,6 +8686,7 @@ window.reloadAmbassadorsAfterDecision=async()=>{if(currentRole==="admin")await l
 window.createAmbassadorFromForm=createAmbassadorFromForm;
 window.changeAmbassadorStatus=changeAmbassadorStatus;
 window.s360EditAmbassador=editAmbassador;
+window.s360SetAmbassadorStatusFilter=setAmbassadorStatusFilter;
 window.s360ToggleTenantName=toggleTenantName;
 window.s360ResetAmbassadorPassword=resetAmbassadorPassword;
 window.s360EditLead=editLeadUser;
