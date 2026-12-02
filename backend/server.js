@@ -267,7 +267,7 @@ async function handler(req,res){
       if(!signature)throw fail(400,"File contents do not match the declared file type");
       const result=await pool.query(`INSERT INTO s360_submission_files(submission_id,storage_key,filename,mime_type,byte_size,file_data,sha256)
         VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,filename,mime_type,byte_size`,
-        [record.rows[0].id,"postgresql",filename,mime,content,content.length,sha(content)]);
+        [record.rows[0].id,"postgresql",filename,mime,content.length,content,sha(content)]);
       return json(res,201,{item:result.rows[0]});
     }
     if(req.method==="GET"&&fileMatch[2]){
