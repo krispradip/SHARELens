@@ -97,7 +97,7 @@ export async function loadCoreData(user){
     id:a.id,name:a.display_name||a.share_ambassador_id,staffId:a.share_ambassador_id,
     bu:a.business_unit,brand:a.brand,store:a.store,country:a.country,
     accountStatus:a.status,
-    lastLogin:a.last_login_at||"",score:scoreByAmbassador.get(a.id)??null,activity:a.last_login_at && Date.now()-new Date(a.last_login_at).getTime()<=60*86400000?"Active":"Needs inactivity review",sharePerformance:null,
+    lastLogin:a.last_login_at||"",score:scoreByAmbassador.get(a.id)??null,activity:a.status==="inactive"?"Offboarded":a.last_login_at && Date.now()-new Date(a.last_login_at).getTime()<=60*86400000?"Active":"Needs inactivity review",sharePerformance:null,
     acquisition:null,salesPenetration:null,servicePulse:pulseForUser(a.user_id),ambassadorPerformance:scoreByAmbassador.get(a.id)??null,trainingCompletion:null,knowledgeScore:null
   })));
   MANAGEMENT_SUBMISSIONS.splice(0,MANAGEMENT_SUBMISSIONS.length);
@@ -110,7 +110,7 @@ export async function loadCoreData(user){
   });
   // Construct organisation dashboards from authenticated, scope-filtered API records.
   const people=core.ambassadors||[];
-  const recentlyActive=a=>a.last_login_at&&Date.now()-new Date(a.last_login_at).getTime()<=60*86400000;
+  const recentlyActive=a=>a.status==="active"&&a.last_login_at&&Date.now()-new Date(a.last_login_at).getTime()<=60*86400000;
   const activeRate=rows=>rows.length?Math.round(1000*rows.filter(recentlyActive).length/rows.length)/10:null;
   const grouping=key=>{
     const by=new Map();
@@ -151,7 +151,7 @@ export async function loadCoreData(user){
     id:a.id,name:a.display_name||a.share_ambassador_id,brand:a.brand,store:a.store,
     account:"Created",firstLogin:a.last_login_at?"Complete":"Pending",
     training:"Integration pending",knowledge:"Integration pending",personalQr:"Integration pending",
-    status:a.last_login_at?"Active":"Awaiting first login"
+    status:a.status==="inactive"?"Offboarded":a.last_login_at?"Active":"Awaiting first login"
   })));
   MANAGEMENT_KNOWLEDGE_CHECKS.splice(0,MANAGEMENT_KNOWLEDGE_CHECKS.length);
   MANAGEMENT_RECOGNITION.splice(0,MANAGEMENT_RECOGNITION.length);
