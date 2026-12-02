@@ -505,7 +505,7 @@ function ambassadorPerformanceCard() {
     campaignAvailable, campaignParticipated, broadcastsSent, broadcastsAcknowledged,
     wallSubmitted, wallRate, campaignAttainment, acknowledgementAttainment,
     feedbackSuggestionAttainment, wallAttainment, ambassadorPerformanceScore,
-    ambassadorScoreDecimals, ambassadorScoreDisplay
+    ambassadorScoreDecimals, ambassadorScoreDisplay, scoringPolicy
   } = getAmbassadorScoreSnapshotV012();
 
   return `
@@ -534,11 +534,11 @@ function ambassadorPerformanceCard() {
           <div class="v12-performance-score-inner">
             <div
               class="v12-performance-score-value"
-              data-count-to="${ambassadorPerformanceScore}"
+              data-count-to="${ambassadorPerformanceScore??""}"
               data-decimals="${ambassadorScoreDecimals}"
-              data-suffix="%"
+              data-suffix="${ambassadorPerformanceScore===null?"":"%"}"
             >
-              ${ambassadorScoreDisplay}%
+              ${ambassadorScoreDisplay}${ambassadorPerformanceScore===null?"":"%"}
             </div>
           </div>
         </div>
@@ -574,11 +574,11 @@ function ambassadorPerformanceCard() {
           </span>
 
           <small>
-            ${campaignParticipated} of ${campaignAvailable} campaigns participated · target ${performance.campaignParticipation.threshold}%
+            ${campaignParticipated} of ${campaignAvailable} campaigns participated · target ${scoringPolicy?scoringPolicy.campaignThreshold+"%":"not configured"}
           </small>
 
           <div class="v12-subcard-progress">
-            <div data-progress-to="${campaignAttainment}"></div>
+            <div data-progress-to="${campaignAttainment??""}"></div>
           </div>
 
           <button
@@ -618,11 +618,11 @@ function ambassadorPerformanceCard() {
           </span>
 
           <small>
-            ${broadcastsAcknowledged} of ${broadcastsSent} acknowledged · target ${performance.broadcastAcknowledgement.threshold}%
+            ${broadcastsAcknowledged} of ${broadcastsSent} acknowledged · target ${scoringPolicy?scoringPolicy.broadcastThreshold+"%":"not configured"}
           </small>
 
           <div class="v12-subcard-progress">
-            <div data-progress-to="${acknowledgementAttainment}"></div>
+            <div data-progress-to="${acknowledgementAttainment??""}"></div>
           </div>
 
           <button
@@ -654,7 +654,7 @@ function ambassadorPerformanceCard() {
               data-decimals="0"
             >${counts.combined}</span>
             <small>
-              / ${threshold}
+              / ${threshold??"Not configured"}
             </small>
           </strong>
 
@@ -667,7 +667,7 @@ function ambassadorPerformanceCard() {
           </small>
 
           <div class="v12-subcard-progress">
-            <div data-progress-to="${combinedProgress}"></div>
+            <div data-progress-to="${scoringPolicy?combinedProgress:""}"></div>
           </div>
 
           <div class="v12-subcard-actions">
@@ -706,7 +706,7 @@ function ambassadorPerformanceCard() {
           <strong class="v12-subcard-value">
             ${wallSubmitted}
             <small>
-              / ${performance.shareWall.expected}
+              / ${scoringPolicy?.wallMonthlyThreshold??"Not configured"}
             </small>
           </strong>
 
@@ -719,7 +719,7 @@ function ambassadorPerformanceCard() {
           </small>
 
           <div class="v12-subcard-progress">
-            <div data-progress-to="${wallRate}"></div>
+            <div data-progress-to="${scoringPolicy?wallRate:""}"></div>
           </div>
 
           <button
