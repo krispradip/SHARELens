@@ -36,7 +36,7 @@ export function setAuthenticatedAmbassador(user,ambassador){
     store:ambassador.store,location:ambassador.store,manager:ambassador.manager_name||"",employer:ambassador.employer};
 }
 export function getUserContext(role = "ambassador") {
-  if (isProductionMode() && !liveContext && role==="ambassador") return {userId:"",staffId:"",name:"Ambassador",country:"",businessUnit:"",brand:"",store:"",location:""};
+  if (isProductionMode && !liveContext && role==="ambassador") return {userId:"",staffId:"",name:"Ambassador",country:"",businessUnit:"",brand:"",store:"",location:""};
   return liveContext && role==="ambassador" ? {...liveContext} : { ...(USERS[role] || USERS.ambassador) };
 }
 
