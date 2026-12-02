@@ -2756,7 +2756,7 @@ function ambassadorPerformance() {
     return `${pageTitle("MY SHARE","My Performance","Your actual recorded SHARE Ambassador activities. No legacy customer-service interaction scores.")}
       <div class="dashboard-grid four">
         ${card("Ambassador Engagement Score",score.ambassadorPerformanceScore===null?"Awaiting configuration":score.ambassadorScoreDisplay+"%",
-          score.scoringPolicy?"Based on programme targets set by Platform Admin":"Platform Admin must configure the scoring policy")}
+          score.scoringPolicy?"Based on the agreed SHARE targets (Admin-adjustable)":"Approved scoring baseline unavailable")}
         ${card("Campaign Participation",score.campaignAvailable?score.campaignRate+"%":"No campaigns assigned",
           score.campaignParticipated+" of "+score.campaignAvailable+" campaigns participated")}
         ${card("Broadcast Acknowledgement",score.broadcastsSent?score.acknowledgementRate+"%":"No broadcasts assigned",
