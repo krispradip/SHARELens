@@ -5,7 +5,7 @@ const validUUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const short=(x,n=200)=>typeof x==="string"?x.trim().slice(0,n):"";
 const hasRole=(a,...roles)=>roles.includes(a.role);
 async function scopesFor(pool,actor) {
-  if(hasRole(actor,"admin","service"))return [];
+  if(hasRole(actor,"admin","service","ambassador"))return [];
   const result=await pool.query("SELECT country,business_unit,brand,store FROM s360_user_scopes WHERE user_id=$1",[actor.id]);
   return result.rows;
 }
