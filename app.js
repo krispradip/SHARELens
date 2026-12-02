@@ -3919,24 +3919,24 @@ function statusPage() {
         <div>
 
           <span class="section-label">
-            PERSONAL QR CODE
+            APP DOWNLOAD QR CODES
           </span>
 
           <h3>
-            Active
+            Public fallback
           </h3>
 
           <p>
-            Used to attribute acquired members to your Ambassador profile.
+            Use these public store links until personalised Adjust attribution is connected.
           </p>
 
         </div>
 
-        <img
-          class="share-qr-image"
-          src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=https%3A%2F%2Fwww.sharerewards.com%2F"
-          alt="SHARE QR Code"
-        >
+        <div style="display:flex;gap:16px;flex-wrap:wrap">
+          <div><img class="share-qr-image" src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.maf.share" alt="Public Android SHARE download QR"><a href="https://play.google.com/store/apps/details?id=com.maf.share" target="_blank" rel="noopener noreferrer">Google Play</a></div>
+          <div><img class="share-qr-image" src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=https%3A%2F%2Fapps.apple.com%2Fae%2Fapp%2Fshare-rewards%2Fid1465450657" alt="Public iPhone SHARE download QR"><a href="https://apps.apple.com/ae/app/share-rewards/id1465450657" target="_blank" rel="noopener noreferrer">Apple App Store</a></div>
+        </div>
+        <p>Public app download codes only. Personalised Adjust attribution is pending; no Ambassador acquisition credit is recorded for these downloads.</p>
 
       </section>
 
