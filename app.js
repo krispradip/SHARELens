@@ -8189,12 +8189,12 @@ function renderCurrentPage() {
    Changes affect Ambassador workflow submission behaviour.
 ========================================================= */
 
-function runV12Submission(action, successMessage) {
+async function runV12Submission(action, successMessage) {
 
   try {
 
     const submission =
-      action();
+      await action();
 
     showToast(
       `${successMessage} · ${submission.submissionId}`
@@ -8257,12 +8257,12 @@ function submitSuggestionV012() {
 }
 
 
-function submitManualTransactionV012() {
+async function submitManualTransactionV012() {
 
   try {
 
     const submission =
-      submitManualTransactionFormV012();
+      await submitManualTransactionFormV012();
 
     const button =
       document.getElementById(
@@ -8405,12 +8405,12 @@ function submitManualTransactionV012() {
 }
 
 
-function closeManualTransactionV012(
+async function closeManualTransactionV012(
   submissionId
 ) {
 
   const updated =
-    closeManualTransactionFormV012(
+    await closeManualTransactionFormV012(
       submissionId
     );
 
@@ -8502,13 +8502,13 @@ function participateInCampaignV012(
 }
 
 
-function reactToBroadcastV012(
+async function reactToBroadcastV012(
   communicationId,
   reaction
 ) {
   try {
     const before = getAmbassadorScoreSnapshotV012();
-    const submission = reactToBroadcastFormV012(communicationId, reaction);
+    const submission = await reactToBroadcastFormV012(communicationId, reaction);
     const after = getAmbassadorScoreSnapshotV012();
     const delta = after.ambassadorPerformanceScore - before.ambassadorPerformanceScore;
     const scoreText = delta > 0.001
@@ -8532,12 +8532,12 @@ function toggleManagementTrainingEventComposerV012() {
 }
 
 
-function submitManagementTrainingEventV012() {
+async function submitManagementTrainingEventV012() {
 
   try {
 
     const created =
-      submitManagementTrainingEventFormV012();
+      await submitManagementTrainingEventFormV012();
 
     showToast(
       `Training event created · ${created.id}`
@@ -8603,12 +8603,12 @@ function toggleManagementCampaignComposerV012() {
 }
 
 
-function submitManagementCampaignV012() {
+async function submitManagementCampaignV012() {
 
   try {
 
     const created =
-      submitManagementCampaignFormV012(currentRole === "service");
+      await submitManagementCampaignFormV012(currentRole === "service" || currentRole === "admin");
 
     showToast(
       `${created.type} published · ${created.id}`
@@ -8628,12 +8628,12 @@ function submitManagementCampaignV012() {
 }
 
 
-function reviewManagementAmbassadorV012(
+async function reviewManagementAmbassadorV012(
   ambassadorId
 ) {
 
   const review =
-    reviewManagementAmbassadorFormV012(
+    await reviewManagementAmbassadorFormV012(
       ambassadorId
     );
 
