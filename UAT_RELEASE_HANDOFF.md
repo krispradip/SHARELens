@@ -70,3 +70,18 @@ This is **not a corporate EKS/SMTP/CRM/Mitti integration test**. Corporate datab
 8. Service Pulse, training, feedback, SHARE Wall, Manual Transaction queue and audit data stay consistent after refresh.
 9. Confirm unavailable external metrics are clearly labeled and no fake CRM/OneView references appear.
 10. Verify UAT sessions and password reset/deactivation revoke the intended sessions.
+
+## Unified Admin integration configuration (migration 008)
+
+The Admin **Integrations & Health** page now supports a common typed configuration editor:
+- SAP CPI → C4C for Manual Transactions (HTTPS CPI base URL, path, method, auth type, C4C target, timeout, fallback destination/queue switch).
+- HTTP APIs: Gravity, Adjust, Mitti/SafetyCulture, OneView, Genesys, Infobip and knowledge checks.
+- S3 knowledge: bucket, prefix, region and access mode.
+- File/Excel workflows: Alida feedback, SHARE Wall, in-store training and Service Pass source locations.
+- Email fallback: recipient/sender alias and approved delivery-service description.
+
+**Secrets:** Enter a **Vault reference**, e.g. `secret/data/approved/path#CLIENT_SECRET`, not credential values. PostgreSQL stores non-secret configuration only. No browser-visible secret is returned.
+
+**Important:** The editor does not implement outbound CPI/C4C calls, SMTP/email dispatch or a fully authenticated connector. The “test” action deliberately reports `adapter_not_connected` rather than fabricating a pass. An allowlisted integration adapter and approved secrets resolution are required to activate each integration. A fallback request stays queued and visible until delivery actually succeeds. No EKS/Helm/Vault changes are included in this code update.
+
+**Update scope:** Include `backend/sql/008_integration_catalogue.sql` in the complete corporate transfer, alongside the updated `backend/core.js`, `pages/adminOpsPage.js` and `app.js`.
