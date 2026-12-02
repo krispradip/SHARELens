@@ -66,7 +66,7 @@ import { canAccessRoute } from "./services/rolePolicy.js";
 import { isCorporateApiMode, apiLogin, apiLogout, apiChangePassword, clearApiSession } from "./services/apiAuthClient.js";
 import {loadCoreData,resetCoreData} from "./services/coreDataClient.js";
 import {renderAdminIntegrations,renderAdminAudit,loadAdminOperations,clearAdminOperations,testAdminIntegration,setAdminIntegration,saveManualRouting,saveScoringPolicy} from "./pages/adminOpsPage.js";
-import {renderLeaderboardPage} from "./pages/leaderboardPage.js";
+import {renderLeaderboardPage,renderLeaderboardCard} from "./pages/leaderboardPage.js";
 import {apiRequest} from "./services/apiAuthClient.js";
 import {renderAmbassadorManagementPage,loadAmbassadorManagement,createAmbassadorFromForm,changeAmbassadorStatus,editAmbassador,resetAmbassadorManagement} from "./pages/ambassadorManagementPage.js";
 import {renderUserManagementPage,loadUserManagement,createLeadAccount,resetLeadPassword,editLeadUser,clearUserManagement} from "./pages/userManagementPage.js";
@@ -398,7 +398,7 @@ function ambassadorNotificationFeed() {
     target: "communications",
     unread: !readCreatedNotificationIds.has(item.id)
   }));
-  return [...created, ...ambassadorNotifications];
+  return isCorporateApiMode ? created : [...created, ...ambassadorNotifications];
 }
 
 function unreadAmbassadorCount() {
@@ -1686,10 +1686,8 @@ function loginAsRole(role) {
 
   currentRole = role;
 
-  if (role === "ambassador") {
-    recordLogin(
-      "USR-AMB-100245"
-    );
+  if (role === "ambassador" && !isCorporateApiMode) {
+    recordLogin("USR-AMB-100245");
   }
 
   currentPage = "home";
@@ -8154,6 +8152,9 @@ function renderCurrentPage() {
   }
 
 
+  if(isCorporateApiMode && currentPage==="home" && ["admin","service","manager","ambassador"].includes(currentRole)){
+    content += renderLeaderboardCard({compact:true});
+  }
   renderShell(content);
 
   if(isCorporateApiMode&&currentRole==="admin"&&["integrations","audit-log"].includes(currentPage)){
