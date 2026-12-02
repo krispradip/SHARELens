@@ -33,6 +33,7 @@ async function accessibleIds(pool,actor){
   return (await visibleAmbassadors(pool,actor)).map(a=>a.id);
 }
 const idsToSet=arr=>new Set(arr.map(String));
+export async function visibleAmbassadorIds(pool,actor){return accessibleIds(pool,actor);}
 function audienceOK(audience, ambassador) {
   if(audience==="All Ambassadors")return true;
   if(audience==="Entertainment UAE")return ambassador.business_unit==="Entertainment"&&ambassador.country==="UAE";
