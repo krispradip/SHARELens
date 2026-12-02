@@ -264,6 +264,34 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
     const q=await pool.query("SELECT id,actor_user_id,action,subject_user_id,details,created_at FROM s360_audit ORDER BY created_at DESC LIMIT 500");
     return json(res,200,{items:q.rows});
   }
+  if(path==="/api/core/admin/manual-transaction-routing"&&method==="GET"){
+    if(actor.role!=="admin")throw fail(403,"Admin only");
+    const q=await pool.query("SELECT crm_enabled,fallback_enabled,fallback_email,updated_at FROM s360_manual_transaction_routing WHERE id=1");
+    const status=await pool.query("SELECT state,count(*)::int AS total FROM s360_manual_transaction_delivery GROUP BY state");
+    return json(res,200,{configuration:q.rows[0]||null,delivery_counts:status.rows,
+      crm_connected:false,email_relay_configured:Boolean(process.env.S360_FALLBACK_SMTP_HOST),
+      notice:"Saving a destination address does not dispatch mail. Email delivery requires an approved corporate SMTP relay."});
+  }
+  if(path==="/api/core/admin/manual-transaction-routing"&&method==="PATCH"){
+    if(actor.role!=="admin")throw fail(403,"Admin only");
+    const data=await body(req);
+    if(typeof data.crm_enabled!=="boolean"||typeof data.fallback_enabled!=="boolean")
+      throw fail(400,"CRM and fallback enabled flags are required");
+    const address=typeof data.fallback_email==="string"?data.fallback_email.trim().toLowerCase():"";
+    if(address&&(address.length>254||!/^[A-Z0-9.!#$%&'*+\/?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9.-]*[A-Z0-9])?\.[A-Z]{2,}$/i.test(address)))
+      throw fail(400,"Enter a valid contact-centre email address");
+    if(data.fallback_enabled&&!address)throw fail(400,"Fallback email address is required when enabled");
+    // Never allow Admin toggle to claim the CRM has been integrated.
+    if(data.crm_enabled)throw fail(409,"CRM integration is not connected. It cannot be enabled until the adapter is deployed and tested.");
+    const q=await pool.query(`UPDATE s360_manual_transaction_routing SET crm_enabled=false,
+        fallback_enabled=$1,fallback_email=$2,updated_by=$3,updated_at=now()
+        WHERE id=1 RETURNING crm_enabled,fallback_enabled,fallback_email,updated_at`,
+      [data.fallback_enabled,address||null,actor.id]);
+    await pool.query("INSERT INTO s360_audit(actor_user_id,action,subject_user_id,details) VALUES($1,'manual-transaction.routing-configured',$1,$2)",
+      [actor.id,JSON.stringify({fallback_enabled:data.fallback_enabled,fallback_email:address||null})]);
+    return json(res,200,{configuration:q.rows[0],email_relay_configured:Boolean(process.env.S360_FALLBACK_SMTP_HOST),
+      notice:"Routing saved in PostgreSQL. Actual email dispatch requires the approved corporate relay and dispatch worker."});
+  }
   if(path==="/api/core/admin/integrations"&&method==="GET"){
     if(actor.role!=="admin")throw fail(403,"Admin only");
     const q=await pool.query("SELECT * FROM s360_integrations ORDER BY integration_key");
