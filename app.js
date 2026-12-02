@@ -94,7 +94,7 @@ let currentRole = null;
 let authenticatedUser = null;
 let currentPage = "home";
 
-let expandedInteractionId = null;
+
 
 let notificationDrawerOpen = false;
 
@@ -119,14 +119,7 @@ const currentPerformancePeriod = {
 };
 
 
-const performanceSummary = {
-  score: 86,
-  assessedInteractions: 12,
-  visibleInteractions: 3,
-  serviceQuality: 86,
-  sopAdherence: 92,
-  compliance: 100
-};
+
 
 
 /* =========================================================
@@ -411,42 +404,7 @@ function unreadAmbassadorCount() {
    CUSTOMER INTERACTIONS
 ========================================================= */
 
-const interactions = [
 
-  {
-    id: "INT-1001",
-    date: "10 Oct 2026",
-    channel: "Voice",
-    duration: "08:42",
-    process: "Refund Handling",
-    score: 86,
-    trainingTitle: "Refund Handling Refresher",
-    knowledgeTarget: "Refund Handling Knowledge Check"
-  },
-
-  {
-    id: "INT-0998",
-    date: "07 Oct 2026",
-    channel: "Chat",
-    duration: "06:14",
-    process: "Refund Status",
-    score: 94,
-    trainingTitle: "Refund Handling Refresher",
-    knowledgeTarget: "Refund Handling Knowledge Check"
-  },
-
-  {
-    id: "INT-0984",
-    date: "02 Oct 2026",
-    channel: "Voice",
-    duration: "07:31",
-    process: "Cancellation Refund",
-    score: 47,
-    trainingTitle: "Refund Handling Refresher",
-    knowledgeTarget: "Refund Handling Knowledge Check"
-  }
-
-];
 
 
 /* =========================================================
@@ -1738,7 +1696,7 @@ function loginAsRole(role) {
 
   currentPage = "home";
 
-  expandedInteractionId = null;
+
 
   notificationDrawerOpen = false;
 
@@ -2812,221 +2770,6 @@ function ambassadorPerformance() {
       ${renderLeaderboardCard({compact:true})}`;
   }
   return `${pageTitle("MY SHARE","My Performance","Programme participation and completed activities.")}${renderLeaderboardCard({compact:true})}`;
-}
-
-function periodControls() {
-
-  return `
-    <div class="interaction-period-controls">
-
-      <select>
-        <option>MTD</option>
-        <option>QTD</option>
-        <option>YTD</option>
-        <option>Custom</option>
-      </select>
-
-      <input
-        type="date"
-        value="2026-10-01"
-      >
-
-      <span>to</span>
-
-      <input
-        type="date"
-        value="2026-10-14"
-      >
-
-    </div>
-  `;
-
-}
-
-
-function interactionBlock(interaction) {
-
-  const status =
-    getInteractionStatus(
-      interaction.score
-    );
-
-
-  const expanded =
-    expandedInteractionId ===
-    interaction.id;
-
-
-  return `
-    <div class="interaction-block">
-
-      <div class="interaction-row">
-
-        <div data-label="Interaction">
-
-          <strong>
-            ${interaction.id}
-          </strong>
-
-          <span>
-            ${interaction.date}
-          </span>
-
-        </div>
-
-
-        <div data-label="Channel">
-
-          <strong>
-            ${interaction.channel}
-          </strong>
-
-          <span>
-            ${interaction.duration}
-          </span>
-
-        </div>
-
-
-        <strong data-label="Process">
-          ${interaction.process}
-        </strong>
-
-
-        <strong
-          data-label="Score"
-          class="${
-            interaction.score < 50
-              ? "score-attention"
-              : ""
-          }"
-        >
-          ${interaction.score}%
-        </strong>
-
-
-        <span
-          data-label="Status"
-          class="status-block ${status.className}"
-        >
-          ${status.label}
-        </span>
-
-
-        <button
-          class="${
-            interaction.score >= 90
-              ? "small-button"
-              : "primary-small"
-          }"
-
-          onclick="toggleInteractionDetails('${interaction.id}')"
-        >
-          ${
-            expanded
-              ? "Collapse"
-              : "View Details"
-          }
-        </button>
-
-      </div>
-
-
-      <div
-        class="interaction-expand ${
-          expanded
-            ? "open"
-            : ""
-        }"
-      >
-
-        ${
-          expanded
-            ? renderExpandedInteraction(
-                interaction
-              )
-            : ""
-        }
-
-      </div>
-
-    </div>
-  `;
-
-}
-
-
-function getInteractionStatus(score) {
-
-  if (score >= 90) {
-
-    return {
-      label: "Good Interaction",
-      className: "good"
-    };
-
-  }
-
-
-  if (score >= 50) {
-
-    return {
-      label: "Opportunity to Strengthen",
-      className: "strengthen"
-    };
-
-  }
-
-
-  return {
-    label: "Needs Attention",
-    className: "attention"
-  };
-
-}
-
-
-function toggleInteractionDetails(id) {
-
-  expandedInteractionId =
-    expandedInteractionId === id
-      ? null
-      : id;
-
-
-  navigateTo(
-    "performance",
-    {
-      preserveInteraction: true
-    }
-  );
-
-}
-
-
-function analyseInlineInteraction(id) {
-
-  expandedInteractionId =
-    expandedInteractionId === id
-      ? null
-      : id;
-
-
-  navigateTo(
-    "performance",
-    {
-      preserveInteraction: true
-    }
-  );
-
-}
-
-
-function renderExpandedInteraction(interaction) {
-  return `<div class="inline-analysis-placeholder"><span class="section-label">INTERACTION DETAILS</span>
-    <h3>${interaction.score >= 90 ? "Meets Standard" : "Requires Attention"}</h3>
-    <p>Recorded score: ${interaction.score}%. Review the assigned training and knowledge check where applicable.</p>
-    <button class="primary-small" onclick="navigateTo('training')">View Training</button></div>`;
 }
 
 function trainingPage() {
@@ -7769,16 +7512,6 @@ function navigateTo(
     return;
   }
 
-  if (
-    page === "performance" &&
-    !options.preserveInteraction
-  ) {
-
-    expandedInteractionId =
-      null;
-
-  }
-
 
   if (page === "communications" && currentRole === "ambassador") {
     setCommunicationTypeFilterV012(options.communicationType || "all");
@@ -8670,12 +8403,6 @@ window.toggleNotificationDrawer =
 
 window.handleNotificationAction =
   handleNotificationAction;
-
-window.toggleInteractionDetails =
-  toggleInteractionDetails;
-
-window.analyseInlineInteraction =
-  analyseInlineInteraction;
 
 window.openPerformanceInteraction =
   openPerformanceInteraction;
