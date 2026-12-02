@@ -389,7 +389,7 @@ async function handler(req,res){
     if(typeof password!=="string"||password.length<12)throw fail(400,"Password must have at least 12 characters");
     return json(res,201,await transaction(async client=>{
       const scopes=await getScopes(client,actor);
-      if(actor.role!=="admin"&&!matchesScope(scopes,profile))throw fail(403,"Outside permitted organisation scope");
+      if(!["admin","service"].includes(actor.role)&&!matchesScope(scopes,profile))throw fail(403,"Outside permitted organisation scope");
       const hash=await argon2.hash(password,{type:argon2.argon2id});
       const u=await client.query(`INSERT INTO s360_users(login,password_hash,role,display_name,must_change_password,temporary_password_expires_at)
         VALUES($1,$2,'ambassador',$3,true,now()+interval '7 days') RETURNING id`,[login,hash,name]);
@@ -416,7 +416,7 @@ async function handler(req,res){
       if(!mayManageAmbassador(actor,scopes,ambassador))throw fail(403,"Permission denied");
       const input=await body(req);
       const updatedProfile=normalizeProfile({...ambassador,...input});
-      if(actor.role!=="admin"&&!matchesScope(scopes,updatedProfile))throw fail(403,"Cannot transfer an Ambassador outside your authorised scope");
+      if(!["admin","service"].includes(actor.role)&&!matchesScope(scopes,updatedProfile))throw fail(403,"Cannot transfer an Ambassador outside your authorised scope");
       const name=assertValue(input.display_name||ambassador.display_name,"display_name");
       await transaction(async client=>{
         await client.query(`UPDATE s360_ambassadors SET employer=$1,business_unit=$2,brand=$3,store=$4,country=$5,
