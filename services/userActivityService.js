@@ -32,55 +32,17 @@
    monitoring.
 ========================================================= */
 
-const STORAGE_KEY = "sharelens-v0.12.0-user-activity";
 export const INACTIVITY_REVIEW_DAYS = 60;
-
-function readActivityStore() {
-  try {
-    return JSON.parse(
-      localStorage.getItem(STORAGE_KEY) || "{}"
-    );
-  } catch {
-    return {};
-  }
-}
-
-function writeActivityStore(store) {
-  localStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify(store)
-  );
-}
-
-export function recordLogin(
-  userId,
-  timestamp = new Date().toISOString()
-) {
-  if (!userId) return null;
-
-  const store = readActivityStore();
-
-  store[userId] = {
-    ...(store[userId] || {}),
-    lastLogin: timestamp
-  };
-
-  writeActivityStore(store);
-
+const loginDates = new Map(); // non-persistent rendering state, populated from authenticated API
+export function hydrateLastLogin(userId,when){if(userId&&when)loginDates.set(userId,when);}
+export function clearLoginActivity(){loginDates.clear();}
+export function recordLogin(userId,timestamp=new Date().toISOString()){
+  // Timestamp is written by the backend during authentication, not by the browser.
+  if(userId)loginDates.set(userId,timestamp);
   return timestamp;
 }
-
-export function getLastLogin(
-  userId,
-  fallback = ""
-) {
-  const store = readActivityStore();
-
-  return (
-    store[userId]?.lastLogin ||
-    fallback ||
-    ""
-  );
+export function getLastLogin(userId,fallback=""){
+  return loginDates.get(userId)||fallback||"";
 }
 
 export function daysSinceLogin(
