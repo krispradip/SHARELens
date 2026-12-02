@@ -64,7 +64,7 @@ import {
 import { getUserContext } from "./services/userContextService.js";
 import { canAccessRoute } from "./services/rolePolicy.js";
 import { isCorporateApiMode, apiLogin, apiLogout, apiChangePassword, clearApiSession } from "./services/apiAuthClient.js";
-import {loadAmbassadorRequests,submitAmbassadorRequest,decideAmbassadorRequest,clearAmbassadorRequests} from "./services/ambassadorRequestsService.js";
+import {loadAmbassadorRequests,submitAmbassadorRequest,decideAmbassadorRequest,clearAmbassadorRequests,getAmbassadorRequests} from "./services/ambassadorRequestsService.js";
 import {loadCoreData,resetCoreData} from "./services/coreDataClient.js";
 import {renderAdminIntegrations,renderAdminAudit,loadAdminOperations,clearAdminOperations,testAdminIntegration,setAdminIntegration,saveManualRouting,saveScoringPolicy,selectIntegrationConfig,saveIntegrationConfig} from "./pages/adminOpsPage.js";
 import {renderLeaderboardPage,renderLeaderboardCard} from "./pages/leaderboardPage.js";
@@ -7658,7 +7658,16 @@ function auditPage() {
 
 function adminHome() {
 
-  if(isCorporateApiMode){return `${pageTitle("PLATFORM ADMINISTRATION","SHARE Service360 Platform","Manage accounts and programme access.")}<section class="dashboard-card"><h3>Ambassador Management</h3><p>Manage individual SHARE Ambassador accounts using the sidebar.</p><button class="primary-button" onclick="navigateTo(\'ambassador-management\')">Manage Ambassadors</button></section>`;}
+  if(isCorporateApiMode){
+    const pending=getAmbassadorRequests().filter(r=>r.state==="pending").length;
+    return `${pageTitle("PLATFORM ADMINISTRATION","SHARE Service360 Platform","Manage accounts and programme access.")}
+      <section class="dashboard-card">
+        <h3>Ambassador Approval Requests</h3>
+        <p><strong>${pending} pending request${pending===1?"":"s"}</strong> awaiting Platform Admin review.</p>
+        <p>Approve onboarding, issue temporary passwords, and review offboarding requests.</p>
+        <button class="primary-button" onclick="navigateTo('ambassador-management')">Review Ambassador Requests</button>
+      </section>`;
+  }
 
   return `
     ${pageTitle(
@@ -8215,7 +8224,7 @@ function renderCurrentPage() {
   if (isCorporateApiMode && currentPage==="ambassador-management") {
     if(!window.s360ManagementLoaded){window.s360ManagementLoaded=true;loadAmbassadorManagement();}
   } else {window.s360ManagementLoaded=false;}
-  if(isCorporateApiMode&&["manager-onboarding","group-onboarding","ambassador-management"].includes(currentPage)){
+  if(isCorporateApiMode&&(["manager-onboarding","group-onboarding","ambassador-management"].includes(currentPage)||(currentRole==="admin"&&currentPage==="home"))){
     if(!window.s360RequestsLoaded){window.s360RequestsLoaded=true;loadAmbassadorRequests();}
   }else{window.s360RequestsLoaded=false;}
   if (isCorporateApiMode && currentRole==="admin" && currentPage==="users-access") {
