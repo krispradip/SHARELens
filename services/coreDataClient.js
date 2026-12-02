@@ -57,6 +57,12 @@ export async function loadCoreData(user){
   COMMUNICATIONS.splice(0,COMMUNICATIONS.length);
   MANAGEMENT_CAMPAIGNS.splice(0,MANAGEMENT_CAMPAIGNS.length);
   MANAGEMENT_AMBASSADORS.splice(0,MANAGEMENT_AMBASSADORS.length);
+  MANAGEMENT_AMBASSADORS.push(...(core.ambassadors||[]).map(a=>({
+    id:a.id,name:a.display_name||a.share_ambassador_id,staffId:a.share_ambassador_id,
+    bu:a.business_unit,brand:a.brand,store:a.store,country:a.country,
+    lastLogin:a.last_login_at||"",activity:"Unknown",sharePerformance:null,ambassadorPerformance:null,
+    acquisition:null,salesPenetration:null,servicePulse:null,trainingCompletion:null,knowledgeScore:null
+  })));
   MANAGEMENT_TRAINING.onlineCourses.splice(0,MANAGEMENT_TRAINING.onlineCourses.length);
   MANAGEMENT_TRAINING.physicalSessions.splice(0,MANAGEMENT_TRAINING.physicalSessions.length);
   TRAINING.online.courses.splice(0,TRAINING.online.courses.length);
