@@ -1360,7 +1360,7 @@ export function participateInCampaignFormV012(
     );
 
 
-  if (existing) {
+  if (existing && !isCorporateApiMode) {
 
     return updateSubmission(
       existing.submissionId,
@@ -1400,7 +1400,7 @@ export function reactToBroadcastFormV012(
     );
 
 
-  if (existing) {
+  if (existing && !isCorporateApiMode) {
 
     return updateSubmission(
       existing.submissionId,
