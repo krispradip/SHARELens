@@ -5,6 +5,7 @@ import http from "node:http";
 import {randomBytes, createHash, timingSafeEqual} from "node:crypto";
 import argon2 from "argon2";
 import pg from "pg";
+import {handleCore} from "./core.js";
 import {knowledgeConfigured,listKnowledgeArticles,getKnowledgeArticle} from "./knowledge.js";
 import {canManageAmbassadors,mayReadAmbassador,mayManageAmbassador,matchesScope} from "./access.js";
 
@@ -154,6 +155,7 @@ async function handler(req,res){
     if(!user||user.status!=="active"||user.identity_provider!=="local"||!user.password_hash||
        !(await argon2.verify(user.password_hash,password)))throw fail(401,"Invalid credentials");
     if(user.must_change_password && user.temporary_password_expires_at && new Date(user.temporary_password_expires_at)<new Date())throw fail(401,"Temporary password expired. Contact an administrator.");
+    await pool.query("UPDATE s360_users SET last_login_at=now() WHERE id=$1",[user.id]);
     const token=randomBytes(32).toString("base64url");
     await pool.query("INSERT INTO s360_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '8 hours')",[sha(token),user.id]);
     return json(res,200,{token,expiresInSeconds:sessionHours*3600,user:{id:user.id,login:user.login,display_name:user.display_name,role:user.role,must_change_password:user.must_change_password}});
@@ -269,6 +271,7 @@ async function handler(req,res){
       return {submission:sub};
     }));
   }
+  if(await handleCore({req,res,url,path,actor,pool,json,body,fail,audit}))return;
   if(path==="/api/ambassadors"&&req.method==="GET"){
     const scopes=await getScopes(pool,actor);
     const q=await pool.query(`SELECT a.*,u.display_name,u.login,u.status FROM s360_ambassadors a
