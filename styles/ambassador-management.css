@@ -5,3 +5,12 @@
 .s360-form-actions .s360-compact-button{width:auto!important;min-width:132px;max-width:220px;display:inline-flex!important;align-items:center;justify-content:center;padding:11px 22px}
 .s360-muted{font-size:13px;color:#6b6670}
 #s360-bu-lead-scope[hidden],#s360-programme-lead-scope[hidden]{display:none!important}
+
+/* First-login password replacement is an in-app screen, never a browser prompt. */
+.s360-password-form{display:flex;flex-direction:column;gap:9px;margin-top:14px}
+.s360-password-form label{font-weight:600;font-size:13px}
+.s360-password-form input{width:100%;min-height:43px;border:1px solid #d6d7da;border-radius:8px;padding:10px 12px;font:inherit;box-sizing:border-box}
+.s360-password-form .s360-muted{margin:4px 0;color:#6b6670}
+.s360-password-actions{display:flex;justify-content:flex-end;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+.s360-password-actions .primary-button{display:inline-flex!important;width:auto!important;min-width:148px;align-items:center;justify-content:center}
+.s360-secondary-button{background:transparent;border:1px solid #c9c2c5;border-radius:8px;padding:10px 16px;font:inherit;cursor:pointer}
