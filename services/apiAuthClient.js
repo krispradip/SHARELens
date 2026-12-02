@@ -28,4 +28,5 @@ export async function apiLogout(){
   try{if(bearerToken)await apiRequest("/api/auth/logout",{method:"POST"});}
   finally{bearerToken=null;}
 }
+export async function apiChangePassword(currentPassword,newPassword){return apiRequest("/api/auth/change-password",{method:"POST",body:{current_password:currentPassword,new_password:newPassword}});}
 export function clearApiSession(){bearerToken=null;}
