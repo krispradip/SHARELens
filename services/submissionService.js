@@ -39,6 +39,26 @@ export async function createSubmission(type,payload={}){
   const submission={submissionId:saved.id,type,status:saved.status,createdAt:new Date().toISOString(),
     activityAt:saved.activity_at,context:buildSubmissionContext("ambassador"),data:answers};
   cache.unshift(submission);
+  const formEvidence={
+    "feedback":["feedback-image"],"suggestion":["suggestion-image"],
+    "manual-transaction":["mt-receipt"],"share-wall":["wall-photo"],
+    "physical-training":["training-image-1","training-image-2"]
+  };
+  const files=(formEvidence[type]||[]).map(id=>document.getElementById(id)?.files?.[0]).filter(Boolean);
+  for(const file of files){
+    if(file.size>5*1024*1024)throw new Error("Form saved, but "+file.name+" exceeds the 5 MiB evidence limit.");
+    try{
+      const base64=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(String(reader.result).split(",")[1]||"");
+        reader.onerror=()=>reject(new Error("Cannot read file"));
+        reader.readAsDataURL(file);
+      });
+      await apiRequest("/api/submissions/"+encodeURIComponent(saved.id)+"/files",{
+        method:"POST",body:{filename:file.name,mime_type:file.type,base64}
+      });
+    }catch(error){throw new Error("Form saved in PostgreSQL but evidence upload failed: "+error.message);}
+  }
   return submission;
 }
 export async function updateSubmission(id,changes={}){
