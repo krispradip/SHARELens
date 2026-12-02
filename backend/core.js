@@ -48,7 +48,11 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
     const [submissions,comms,training]=await Promise.all([
       pool.query("SELECT s.id,s.form_key,s.status,s.answers,s.activity_at,s.received_at,s.ambassador_id,a.share_ambassador_id,a.user_id,a.country,a.business_unit,a.brand,a.store FROM s360_submissions s JOIN s360_ambassadors a ON a.id=s.ambassador_id ORDER BY s.activity_at DESC LIMIT 10000"),
       pool.query("SELECT c.*,count(distinct ca.ambassador_id)::int AS sent,count(distinct cr.ambassador_id)::int AS participated FROM s360_communications c LEFT JOIN s360_communication_audience ca ON ca.communication_id=c.id LEFT JOIN s360_communication_responses cr ON cr.communication_id=c.id GROUP BY c.id ORDER BY c.created_at DESC LIMIT 1000"),
-      pool.query("SELECT * FROM s360_training_events ORDER BY created_at DESC LIMIT 1000")
+      actor.role==="ambassador"
+        ? pool.query("SELECT t.* FROM s360_training_events t JOIN s360_training_participation p ON p.event_id=t.id WHERE p.ambassador_id=$1 ORDER BY t.created_at DESC LIMIT 1000",[own?.id||null])
+        : hasRole(actor,"admin","service")
+          ? pool.query("SELECT * FROM s360_training_events ORDER BY created_at DESC LIMIT 1000")
+          : pool.query("SELECT * FROM s360_training_events WHERE created_by=$1 ORDER BY created_at DESC LIMIT 1000",[actor.id])
     ]);
     const allow=idsToSet(ids);
     const myCommunicationIds=actor.role==="ambassador"?
@@ -141,17 +145,36 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
     }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
   }
   if(path==="/api/core/training"&&method==="GET"){
-    const q=await pool.query("SELECT * FROM s360_training_events ORDER BY created_at DESC LIMIT 1000");
+    let q;
+    if(actor.role==="ambassador"){
+      const own=(await visibleAmbassadors(pool,actor))[0];
+      q=await pool.query("SELECT t.* FROM s360_training_events t JOIN s360_training_participation p ON p.event_id=t.id WHERE p.ambassador_id=$1 ORDER BY t.created_at DESC LIMIT 1000",[own?.id||null]);
+    }else if(hasRole(actor,"admin","service")){
+      q=await pool.query("SELECT * FROM s360_training_events ORDER BY created_at DESC LIMIT 1000");
+    }else{
+      q=await pool.query("SELECT * FROM s360_training_events WHERE created_by=$1 ORDER BY created_at DESC LIMIT 1000",[actor.id]);
+    }
     return json(res,200,{items:q.rows});
   }
   if(path==="/api/core/training"&&method==="POST"){
     if(!hasRole(actor,"admin","service","manager"))throw fail(403,"Permission denied");
     const data=await body(req);
     if(!short(data.topic)||!short(data.location))throw fail(400,"Training topic and location required");
-    const event=await pool.query("INSERT INTO s360_training_events(title,training_type,scheduled_at,created_by) VALUES($1,$2,$3,$4) RETURNING *",
-      [short(data.topic,200),short(data.type)||"in_store",data.date||null,actor.id]);
-    await pool.query("INSERT INTO s360_audit(actor_user_id,action,subject_user_id,details) VALUES($1,'training.create',$1,$2)",[actor.id,JSON.stringify({training_id:event.rows[0].id})]);
-    return json(res,201,{item:{...data,id:event.rows[0].id,createdAt:event.rows[0].created_at,status:"Scheduled"}});
+    const audience=short(data.audience||"All Ambassadors");
+    const visible=await visibleAmbassadors(pool,actor);
+    if(!["All Ambassadors","Entertainment UAE"].includes(audience)&&!(/^(Brand|Store|Country|BU):.{1,120}$/.test(audience)))throw fail(400,"Select an explicit training audience");
+    const matched=visible.filter(a=>audienceOK(audience,a));
+    if(!matched.length)throw fail(400,"No eligible Ambassadors in your permitted scope");
+    const client=await pool.connect();
+    try{
+      await client.query("BEGIN");
+      const event=await client.query("INSERT INTO s360_training_events(title,training_type,scheduled_at,created_by) VALUES($1,$2,$3,$4) RETURNING *",
+        [short(data.topic,200),short(data.type)||"in_store",data.date||null,actor.id]);
+      for(const a of matched)await client.query("INSERT INTO s360_training_participation(event_id,ambassador_id) VALUES($1,$2)",[event.rows[0].id,a.id]);
+      await audit(client,actor,"training.create",actor.id,{training_id:event.rows[0].id,recipients:matched.length});
+      await client.query("COMMIT");
+      return json(res,201,{item:{...data,id:event.rows[0].id,createdAt:event.rows[0].created_at,status:"Scheduled",assigned:matched.length}});
+    }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
   }
   if(path==="/api/core/reviews"&&method==="POST"){
     if(!hasRole(actor,"admin","service","manager"))throw fail(403,"Permission denied");
