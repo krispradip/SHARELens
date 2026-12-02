@@ -1295,6 +1295,7 @@ export function renderManagementLifecycleV012(programmeLead=false){
           <label class="s360-form-field">Brand<input name="brand" required maxlength="120"></label>
           <label class="s360-form-field">Store / Mall Location<input name="store" required maxlength="120"></label>
           <label class="s360-form-field">Employer Staff ID (optional)<input name="external_staff_id" maxlength="120"></label>
+          <label class="s360-form-field">SHARE Programme Membership ID (optional)<input name="share_membership_id" maxlength="120" placeholder="Existing SHARE member ID"></label>
           <label class="s360-form-field">Manager (optional)<input name="manager_name" maxlength="120"></label>
           <label class="s360-form-field">Reason / Notes<textarea name="reason" maxlength="500" rows="2"></textarea></label>
           <div class="s360-form-actions"><button class="primary-button s360-compact-button" type="submit">Submit Onboarding Request</button></div>
