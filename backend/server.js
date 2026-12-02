@@ -6,7 +6,6 @@ import {randomBytes, createHash, timingSafeEqual} from "node:crypto";
 import argon2 from "argon2";
 import pg from "pg";
 import {handleCore} from "./core.js";
-import {knowledgeConfigured,listKnowledgeArticles,getKnowledgeArticle} from "./knowledge.js";
 import {canManageAmbassadors,mayReadAmbassador,mayManageAmbassador,matchesScope} from "./access.js";
 
 const pool = new pg.Pool({connectionString:process.env.DATABASE_URL,
@@ -186,17 +185,6 @@ async function handler(req,res){
     return json(res,200,{ok:true,must_change_password:false});
   }
   if(actor.must_change_password)throw fail(403,"Password change required before using the application");
-  if(path==="/api/knowledge/articles"&&req.method==="GET"){
-    if(!knowledgeConfigured())return json(res,503,{error:"Knowledge base S3 integration not configured"});
-    const result=await listKnowledgeArticles();
-    return json(res,200,result);
-  }
-  if(path==="/api/knowledge/article"&&req.method==="GET"){
-    if(!knowledgeConfigured())return json(res,503,{error:"Knowledge base S3 integration not configured"});
-    const item=await getKnowledgeArticle(url.searchParams.get("key"));
-    if(!item)return json(res,404,{error:"Article not found or unsupported"});
-    return json(res,200,{item});
-  }
   if(path==="/api/auth/logout"&&req.method==="POST"){
     const token=sessionToken(req);
     await pool.query("DELETE FROM s360_sessions WHERE token_hash=$1",[sha(token)]);
