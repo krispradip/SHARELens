@@ -50,6 +50,10 @@ export async function decideAmbassadorRequest(id,decision){
     if(status)status.textContent=result.share_ambassador_id?
       "Approved. Permanent Ambassador login ID: "+result.share_ambassador_id+". Deliver the temporary password securely.":
       "Ambassador request "+(decision==="approve"?"approved.":"rejected.");
+    if(result.share_ambassador_id){
+      alert("Ambassador approved. Permanent login ID: "+result.share_ambassador_id+
+        "\\nSecurely deliver this ID and the temporary password. The password expires in seven days.");
+    }
     await loadAmbassadorRequests();
     await window.reloadAmbassadorsAfterDecision?.();
   }catch(e){if(status)status.textContent=e.message||"Unable to process request";}
