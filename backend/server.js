@@ -464,7 +464,7 @@ async function handler(req,res){
     await audit(pool,actor,"ambassador.request.offboard",q.rows[0].user_id,{request_id:result.rows[0].id});
     return json(res,201,{id:result.rows[0].id,state:"pending"});
   }
-  const requestDecision=/^\\/api\\/ambassador-requests\\/([a-f0-9-]{36})\\/(approve|reject)$/.exec(path);
+  const requestDecision=new RegExp("^/api/ambassador-requests/([a-f0-9-]{36})/(approve|reject)$").exec(path);
   if(requestDecision&&req.method==="POST"){
     if(actor.role!=="admin")throw fail(403,"Only Platform Admin can approve or reject requests");
     const data=await body(req),requestId=requestDecision[1],decision=requestDecision[2];
