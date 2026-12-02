@@ -128,8 +128,8 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
           (form_key,ambassador_id,created_by,activity_at,answers,country,business_unit,brand,store)
           VALUES($1,$2,$3,now(),$4,$5,$6,$7,$8) RETURNING id`,
           [form,own.id,actor.id,JSON.stringify(answers),own.country,own.business_unit,own.brand,own.store]);
-        await client.query("INSERT INTO s360_activity_events(ambassador_id,event_type,activity_at,submission_id,communication_response_id,eligible,eligibility_reason) VALUES($1,$2,now(),$3,$4,true,'Recorded communication participation')",
-          [own.id,form,saved.rows[0].id,result.rows[0].id]);
+        await client.query("INSERT INTO s360_activity_events(ambassador_id,event_type,activity_at,submission_id,eligible,eligibility_reason) VALUES($1,$2,now(),$3,true,'Recorded communication participation')",
+          [own.id,form,saved.rows[0].id]);
       }else{
         await client.query(`UPDATE s360_submissions SET answers=$1,updated_at=now()
           WHERE ambassador_id=$2 AND form_key=$3 AND answers->>'communicationId'=$4`,
