@@ -263,9 +263,83 @@
       document.querySelector(".sso-button")?.setAttribute("disabled", "disabled");
     }
   </script>
+  <!-- Independent first-run Admin setup: works even if the application module fails to load. -->
+  <script>
+    (async function showInitialAdminSetup() {
+      const apiMode = document.querySelector('meta[name="share-service360-api-mode"]')?.content === "enabled";
+      if (!apiMode) return;
+      let response, status;
+      try {
+        response = await fetch("/api/auth/initial-setup", { credentials: "same-origin", cache: "no-store" });
+        if (!response.ok) return;
+        status = await response.json();
+      } catch { return; }
+      if (!status?.setupRequired) return;
+      const card = document.querySelector(".login-method-card");
+      if (!card) return;
+      const heading = document.querySelector(".login-heading h2");
+      if (heading) heading.textContent = "Create Initial Admin";
+      card.innerHTML = `
+        <div class="login-method-heading">
+          <strong>Create your Platform Administrator account</strong>
+          <span>This one-time setup is disabled automatically after the first Admin is created.</span>
+        </div>
+        <form id="s360-initial-admin-form" autocomplete="off" style="display:grid;gap:12px">
+          <label for="s360-initial-name">Full name</label>
+          <input id="s360-initial-name" name="display_name" required minlength="2" autocomplete="name">
+          <label for="s360-initial-login">Admin email or username</label>
+          <input id="s360-initial-login" name="login" required minlength="3" autocomplete="username">
+          <label for="s360-initial-password">Password (12 or more characters)</label>
+          <input id="s360-initial-password" name="password" type="password" required minlength="12" autocomplete="new-password">
+          <label for="s360-initial-confirm">Confirm password</label>
+          <input id="s360-initial-confirm" name="confirm_password" type="password" required minlength="12" autocomplete="new-password">
+          <label for="s360-initial-code">One-time activation key</label>
+          <input id="s360-initial-code" name="activation_code" type="password" required autocomplete="off">
+          <div id="s360-initial-error" class="login-error" role="alert" aria-live="polite"></div>
+          <button class="primary-button" type="submit">Create Initial Admin</button>
+        </form>`;
+      const form = card.querySelector("#s360-initial-admin-form");
+      form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const values = Object.fromEntries(new FormData(form));
+        const error = form.querySelector("#s360-initial-error");
+        const button = form.querySelector('button[type="submit"]');
+        error.textContent = "";
+        if (values.password !== values.confirm_password) {
+          error.textContent = "Passwords do not match.";
+          return;
+        }
+        button.disabled = true;
+        try {
+          const result = await fetch("/api/auth/initial-setup", {
+            method: "POST", credentials: "same-origin",
+            headers: { "content-type": "application/json", "accept": "application/json" },
+            body: JSON.stringify({
+              display_name: values.display_name,
+              login: values.login,
+              password: values.password,
+              activation_code: values.activation_code
+            })
+          });
+          const payload = await result.json().catch(() => ({}));
+          if (!result.ok) throw new Error(payload.error || "Unable to create Admin");
+          // Do not keep the activation code or new password in the DOM after success.
+          card.replaceChildren();
+          const notice = document.createElement("div");
+          notice.setAttribute("role", "status");
+          notice.textContent = "Admin account created. Reloading the sign-in page...";
+          card.appendChild(notice);
+          location.reload();
+        } catch (e) {
+          error.textContent = e.message || "Setup failed. Try again.";
+          button.disabled = false;
+        }
+      });
+    })();
+  </script>
   <script
     type="module"
-    src="./app.js?v=0.13.0-auth-ui"
+    src="./app.js?v=0.13.1-auth-setup"
   ></script>
 
 </body>
