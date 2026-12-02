@@ -45,16 +45,33 @@ test("BU Lead cannot publish to an audience outside assigned store",async()=>{
  });
  await assert.rejects(()=>handleCore(ctx),error=>error.status===400&&/No eligible/.test(error.message));
 });
-test("Admin integration test explicitly reports unavailable provider",async()=>{
+test("Admin integration test reports pending adapter instead of invented connectivity",async()=>{
  let auditLogged=false;
- const pool={query:async()=>{auditLogged=true;return {rows:[]};}};
+ const pool={query:async sql=>{
+   if(sql.includes("SELECT integration_key FROM s360_integrations"))return {rowCount:1,rows:[{integration_key:"adjust-acquisition"}]};
+   if(sql.includes("s360_audit"))auditLogged=true;
+   return {rowCount:1,rows:[]};
+ }};
  const {ctx,res}=invocation("/api/core/admin/integrations/adjust-acquisition/test",
    {id:"admin",role:"admin"},pool,{method:"POST"});
  await handleCore(ctx);
  assert.equal(res.response.status,200);
  assert.equal(res.response.payload.connected,false);
- assert.equal(res.response.payload.reason,"external_integration_pending");
+ assert.equal(res.response.payload.reason,"adapter_not_connected");
  assert.equal(auditLogged,true);
+});
+test("BU Lead cannot save integration API details",async()=>{
+ const {ctx}=invocation("/api/core/admin/integrations/crm-manual-transactions/config",
+    {id:"lead",role:"manager"},{query:async()=>{throw Error("must not access database");}},
+    {method:"PATCH",data:{config:{cpi_base_url:"https://example.invalid"}}});
+ await assert.rejects(()=>handleCore(ctx),e=>e.status===403);
+});
+test("Admin integration configuration rejects raw credential fields",async()=>{
+ const pool={query:async()=>({rowCount:1,rows:[{integration_type:"sap_cpi_c4c"}]})};
+ const {ctx}=invocation("/api/core/admin/integrations/crm-manual-transactions/config",
+   {id:"admin",role:"admin"},pool,
+   {method:"PATCH",data:{config:{client_secret:"sensitive"}}});
+ await assert.rejects(()=>handleCore(ctx),e=>e.status===400);
 });
 
 test("Ambassador leaderboard is restricted to their own country AND business unit",async()=>{
