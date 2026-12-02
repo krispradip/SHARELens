@@ -2,6 +2,7 @@ import {matchesScope} from "./access.js";
 
 const listLimit=1000;
 const validUUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const APPROVED_AMBASSADOR_SCORE_DEFAULTS=Object.freeze({campaignThreshold:75,broadcastThreshold:80,feedbackMonthlyThreshold:2,wallMonthlyThreshold:1});
 const short=(x,n=200)=>typeof x==="string"?x.trim().slice(0,n):"";
 const hasRole=(a,...roles)=>roles.includes(a.role);
 async function scopesFor(pool,actor) {
@@ -273,7 +274,7 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
     // Apply the same four-component scoring policy used on the Ambassador's own dashboard.
     // Without an approved policy, scores remain NULL and engagement counts remain visible.
     const storedPolicy=await pool.query("SELECT value FROM s360_platform_settings WHERE key='scoring.ambassador'");
-    const policy=storedPolicy.rows[0]?.value||null;
+    const policy=storedPolicy.rows[0]?.value||APPROVED_AMBASSADOR_SCORE_DEFAULTS;
     const validPolicy=policy&&["campaignThreshold","broadcastThreshold","feedbackMonthlyThreshold","wallMonthlyThreshold"]
       .every(k=>Number.isFinite(Number(policy[k]))&&Number(policy[k])>0);
     const scoreMap=new Map();
@@ -479,7 +480,7 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
   }
   if(path==="/api/core/scoring-policy"&&method==="GET"){
     const q=await pool.query("SELECT value FROM s360_platform_settings WHERE key='scoring.ambassador'");
-    return json(res,200,{policy:q.rows[0]?.value||null});
+    return json(res,200,{policy:q.rows[0]?.value||APPROVED_AMBASSADOR_SCORE_DEFAULTS,source:q.rowCount?"admin_override":"approved_baseline"});
   }
   if(path==="/api/core/scoring-policy"&&method==="PATCH"){
     if(actor.role!=="admin")throw fail(403,"Admin only");
