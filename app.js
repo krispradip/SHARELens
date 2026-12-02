@@ -27,7 +27,7 @@ import {
   participateInCampaignFormV012,
   reactToBroadcastFormV012,
   initializeV12Motion
-} from "./pages/ambassadorPages.js?v=0.12.0-1118-score-sync";
+} from "./pages/ambassadorPages.js?v=0.14.2-membership-score";
 
 import {
   renderBULeadHomeV012,
@@ -49,7 +49,7 @@ import {
   submitManagementTrainingEventFormV012,
   openManagementKnowledgeCheckModalStateV012,
   closeManagementKnowledgeCheckModalStateV012
-} from "./pages/managementPages.js?v=0.12.0-1111-activity-counters";
+} from "./pages/managementPages.js?v=0.14.2-membership-score";
 
 import {
   recordLogin,
@@ -80,8 +80,8 @@ const app = document.getElementById("app");
    BUILD
 ========================================================= */
 
-const APP_VERSION = "0.12.0";
-const APP_BUILD_DATE = "28 Oct 2026";
+const APP_VERSION = "0.14.2";
+const APP_BUILD_DATE = "02 Dec 2026";
 
 const SHARE_POINT_AED_VALUE = 0.10;
 
