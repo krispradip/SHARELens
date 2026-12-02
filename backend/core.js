@@ -90,9 +90,9 @@ export async function handleCore({req,res,url,path,actor,pool,json,body,fail,aud
     const client=await pool.connect();
     try {
       await client.query("BEGIN");
-      const result=await client.query(`INSERT INTO s360_communications(kind,title,body,status,created_by,published_at,starts_at,ends_at)
-         VALUES($1,$2,$3,'published',$4,now(),$5,$6) RETURNING *`,
-        [kind,short(data.title,200),short(data.message,4000),actor.id,start,end]);
+      const result=await client.query(`INSERT INTO s360_communications(kind,title,body,status,created_by,published_at,starts_at,ends_at,audience,publisher_role)
+         VALUES($1,$2,$3,'published',$4,now(),$5,$6,$7,$8) RETURNING *`,
+        [kind,short(data.title,200),short(data.message,4000),actor.id,start,end,audience,actor.role]);
       const c=result.rows[0];
       for(const a of matched)await client.query("INSERT INTO s360_communication_audience(communication_id,ambassador_id) VALUES($1,$2)",[c.id,a.id]);
       await audit(client,actor,"communication.publish",actor.id,{communication_id:c.id,recipients:matched.length,audience});
