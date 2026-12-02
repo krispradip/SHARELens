@@ -70,6 +70,26 @@ export async function loadCoreData(user){
   if(core.user?.last_login_at)hydrateLastLogin(user.id,core.user.last_login_at);
   COMMUNICATIONS.splice(0,COMMUNICATIONS.length);
   MANAGEMENT_CAMPAIGNS.splice(0,MANAGEMENT_CAMPAIGNS.length);
+  // All Service Pulse metrics derive from the same persisted scoped assessment set.
+  // Exclude non-finite and out-of-range data and do not treat missing scores as zero.
+  const pulseByAmbassador=new Map();
+  for(const item of core.submissions||[]){
+    if(item.type!=="service-pulse" || ["draft","rejected"].includes(item.status))continue;
+    const raw=item.data?.score;
+    if(raw===null||raw===undefined||raw==="")continue;
+    const value=Number(raw);
+    if(!Number.isFinite(value)||value<0||value>100)continue;
+    const id=String(item.context?.userId||"");
+    if(!id)continue;
+    if(!pulseByAmbassador.has(id))pulseByAmbassador.set(id,[]);
+    pulseByAmbassador.get(id).push(value);
+  }
+  const mean=arr=>arr.length?Math.round(10*arr.reduce((a,b)=>a+b,0)/arr.length)/10:null;
+  const pulseForUser=id=>mean(pulseByAmbassador.get(String(id))||[]);
+  const pulseForGroup=rows=>mean(rows.flatMap(a=>pulseByAmbassador.get(String(a.user_id))||[]));
+  const allPulseValues=[...pulseByAmbassador.values()].flat();
+  const overallPulse=mean(allPulseValues);
+  if(user.role==="ambassador")AMBASSADOR_KPIS.servicePulse.actual=overallPulse;
   const scoreByAmbassador=new Map((ranks.items||[]).filter(x=>x.ambassadorUuid).map(x=>[x.ambassadorUuid,x.performanceScore??null]));
   MANAGEMENT_AMBASSADORS.splice(0,MANAGEMENT_AMBASSADORS.length);
   MANAGEMENT_AMBASSADORS.push(...(core.ambassadors||[]).map(a=>({
@@ -77,7 +97,7 @@ export async function loadCoreData(user){
     bu:a.business_unit,brand:a.brand,store:a.store,country:a.country,
     accountStatus:a.status,
     lastLogin:a.last_login_at||"",score:scoreByAmbassador.get(a.id)??null,activity:a.last_login_at && Date.now()-new Date(a.last_login_at).getTime()<=60*86400000?"Active":"Needs inactivity review",sharePerformance:null,ambassadorPerformance:null,
-    acquisition:null,salesPenetration:null,servicePulse:null,trainingCompletion:null,knowledgeScore:null
+    acquisition:null,salesPenetration:null,servicePulse:pulseForUser(a.user_id),trainingCompletion:null,knowledgeScore:null
   })));
   MANAGEMENT_SUBMISSIONS.splice(0,MANAGEMENT_SUBMISSIONS.length);
   const labelMap=[["feedback","Feedback"],["suggestion","Suggestions"],["share-wall","SHARE Wall"],
@@ -100,7 +120,7 @@ export async function loadCoreData(user){
     }
     return [...by].map(([name,rows])=>({
       name,ambassadors:rows.length,activeRate:activeRate(rows),
-      sharePerformance:null,ambassadorPerformance:null,salesPenetration:null,servicePulse:null
+      sharePerformance:null,ambassadorPerformance:null,salesPenetration:null,servicePulse:pulseForGroup(rows)
     })).sort((a,b)=>a.name.localeCompare(b.name));
   };
   BU_LEAD_DASHBOARD.brands=grouping("brand");
@@ -109,12 +129,9 @@ export async function loadCoreData(user){
     model.activeAmbassadors=people.filter(recentlyActive).length;
     model.activeRate=activeRate(people);
   }
-  const pulseScores=(core.submissions||[]).filter(x=>x.type==="service-pulse")
-    .map(x=>Number(x.data?.score)).filter(x=>Number.isFinite(x)&&x>=0&&x<=100);
-  const averagePulse=pulseScores.length?Math.round(10*pulseScores.reduce((a,b)=>a+b,0)/pulseScores.length)/10:null;
-  for(const model of [BU_LEAD_DASHBOARD,PROGRAMME_LEAD_DASHBOARD])model.servicePulse=averagePulse;
-  PROGRAMME_LEAD_DASHBOARD.servicePulseSummary.score=averagePulse;
-  PROGRAMME_LEAD_DASHBOARD.servicePulseSummary.assessments=pulseScores.length;
+  for(const model of [BU_LEAD_DASHBOARD,PROGRAMME_LEAD_DASHBOARD])model.servicePulse=overallPulse;
+  PROGRAMME_LEAD_DASHBOARD.servicePulseSummary.score=overallPulse;
+  PROGRAMME_LEAD_DASHBOARD.servicePulseSummary.assessments=allPulseValues.length;
   MANAGEMENT_ONBOARDING.splice(0,MANAGEMENT_ONBOARDING.length);
   MANAGEMENT_ONBOARDING.push(...people.map(a=>({
     id:a.id,name:a.display_name||a.share_ambassador_id,brand:a.brand,store:a.store,
