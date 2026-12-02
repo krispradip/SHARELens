@@ -8,6 +8,20 @@ permissions:
 jobs:
   source-checks:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: uat_ci
+          POSTGRES_PASSWORD: ci_test_only_pass
+          POSTGRES_DB: share360_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U uat_ci -d share360_ci"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://uat_ci:ci_test_only_pass@localhost:5432/share360_ci
+      S360_CI_TEST_ONLY: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,5 +41,7 @@ jobs:
       - name: Run backend unit tests
         working-directory: backend
         run: npm test
+      - name: Run isolated PostgreSQL 16 end-to-end smoke tests
+        run: node backend/uat.smoke.js
       - name: Build the same application Docker context used by corporate CI
         run: docker build -t share-service360-uat:check .
