@@ -1,0 +1,31 @@
+name: SHARE Service360 - UAT source checks
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm install --no-audit --no-fund
+      - name: Verify frontend and backend JavaScript syntax
+        run: |
+          node --check app.js
+          node --check backend/server.js
+          node --check backend/core.js
+          node --check backend/migrate.js
+          node --check backend/generate-admin-sql.js
+          find pages services data -name '*.js' -type f -print0 | xargs -0 -n1 node --check
+      - name: Run backend unit tests
+        working-directory: backend
+        run: npm test
+      - name: Build the same application Docker context used by corporate CI
+        run: docker build -t share-service360-uat:check .
