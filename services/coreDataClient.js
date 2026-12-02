@@ -4,7 +4,7 @@ import {hydrateManagementData,clearManagementData} from "./managementActionServi
 import {setAuthenticatedAmbassador} from "./userContextService.js";
 import {hydrateLastLogin,clearLoginActivity} from "./userActivityService.js";
 import {AMBASSADOR_PERFORMANCE,AMBASSADOR_KPIS,ACQUISITION,COMMUNICATIONS,TRAINING} from "../data/platformData.js";
-import {BU_LEAD_DASHBOARD,PROGRAMME_LEAD_DASHBOARD,MANAGEMENT_CAMPAIGNS,MANAGEMENT_AMBASSADORS,MANAGEMENT_TRAINING} from "../data/managementData.js";
+import {BU_LEAD_DASHBOARD,PROGRAMME_LEAD_DASHBOARD,MANAGEMENT_CAMPAIGNS,MANAGEMENT_AMBASSADORS,MANAGEMENT_TRAINING,MANAGEMENT_SUBMISSIONS,MANAGEMENT_ONBOARDING,MANAGEMENT_KNOWLEDGE_CHECKS,MANAGEMENT_RECOGNITION} from "../data/managementData.js";
 
 let dashboard=null,leaderboard=null,coreReady=false;
 export const currentDashboard=()=>dashboard;
@@ -40,6 +40,16 @@ function applyNumbers(payload){
     model.acquisition=null;model.salesPenetration=null;model.totalSalesAed=null;
     model.servicePulse=null;model.trainingCompletion=null;model.knowledgeScore=null;
     model.brands=[];model.businessUnits=[];model.requiresAttention=[];
+    const campaign=model.campaignSummary||{};
+    for(const key of Object.keys(campaign))campaign[key]=null;
+    const training=model.trainingSummary||{};
+    for(const key of Object.keys(training))training[key]=null;
+    for(const key of Object.keys(model.submissions||{}))model.submissions[key]=submissions[
+      key==="shareWall"?"share-wall":key==="physicalTraining"?"physical-training":
+      key==="manualTransactions"?"manual-transaction":key==="suggestions"?"suggestion":key]||0;
+    for(const groupName of ["recognition","servicePulseSummary"]){
+      if(model[groupName])for(const key of Object.keys(model[groupName]))model[groupName][key]=null;
+    }
   }
 }
 export async function loadCoreData(user){
@@ -63,7 +73,31 @@ export async function loadCoreData(user){
     lastLogin:a.last_login_at||"",activity:"Unknown",sharePerformance:null,ambassadorPerformance:null,
     acquisition:null,salesPenetration:null,servicePulse:null,trainingCompletion:null,knowledgeScore:null
   })));
-  MANAGEMENT_TRAINING.onlineCourses.splice(0,MANAGEMENT_TRAINING.onlineCourses.length);
+  MANAGEMENT_SUBMISSIONS.splice(0,MANAGEMENT_SUBMISSIONS.length);
+  const labelMap=[["feedback","Feedback"],["suggestion","Suggestions"],["share-wall","SHARE Wall"],
+    ["physical-training","Physical Training / Huddles"],["manual-transaction","Manual Transactions"],
+    ["service-pulse","Service Pulse"],["knowledge-check","Knowledge Checks"]];
+  for(const [key,label] of labelMap)MANAGEMENT_SUBMISSIONS.push({
+    type:label,total:metrics.submissions?.[key]||0,thisMonth:metrics.submissions?.[key]||0,
+    awaitingReview:null,source:"SHARE Service360"
+  });
+  MANAGEMENT_ONBOARDING.splice(0,MANAGEMENT_ONBOARDING.length);
+  MANAGEMENT_KNOWLEDGE_CHECKS.splice(0,MANAGEMENT_KNOWLEDGE_CHECKS.length);
+  MANAGEMENT_RECOGNITION.splice(0,MANAGEMENT_RECOGNITION.length);
+  for(const item of ranks.items||[])MANAGEMENT_RECOGNITION.push({
+    rank:item.rank,ambassador:item.ambassadorId,bu:item.businessUnit,brand:item.brand,
+    performance:item.engagements,acquisition:null,recognition:"Engagement activity"
+  });
+  const campaignRows=(core.communications||[]).filter(x=>x.type==="Campaign"&&x.status==="Live");
+  const broadcasts=(core.communications||[]).filter(x=>x.type==="Broadcast"&&x.status==="Live");
+  const rate=(rows)=>{const sent=rows.reduce((sum,x)=>sum+(x.sent||0),0);
+    const replies=rows.reduce((sum,x)=>sum+(x.participated||0),0);
+    return sent?Math.round(100*replies/sent):null;};
+  BU_LEAD_DASHBOARD.campaignSummary={active:campaignRows.length,participationRate:rate(campaignRows),
+    broadcasts:broadcasts.length,acknowledgementRate:rate(broadcasts)};
+  PROGRAMME_LEAD_DASHBOARD.campaignSummary={active:campaignRows.length,participationRate:rate(campaignRows),
+    submissions:metrics.communications?.campaign?.responses||0,participatingStores:null};
+    MANAGEMENT_TRAINING.onlineCourses.splice(0,MANAGEMENT_TRAINING.onlineCourses.length);
   MANAGEMENT_TRAINING.physicalSessions.splice(0,MANAGEMENT_TRAINING.physicalSessions.length);
   TRAINING.online.courses.splice(0,TRAINING.online.courses.length);
   dashboard=metrics;leaderboard=ranks;
