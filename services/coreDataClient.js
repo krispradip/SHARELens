@@ -70,12 +70,13 @@ export async function loadCoreData(user){
   if(core.user?.last_login_at)hydrateLastLogin(user.id,core.user.last_login_at);
   COMMUNICATIONS.splice(0,COMMUNICATIONS.length);
   MANAGEMENT_CAMPAIGNS.splice(0,MANAGEMENT_CAMPAIGNS.length);
+  const scoreByAmbassador=new Map((ranks.items||[]).filter(x=>x.ambassadorUuid).map(x=>[x.ambassadorUuid,x.performanceScore??null]));
   MANAGEMENT_AMBASSADORS.splice(0,MANAGEMENT_AMBASSADORS.length);
   MANAGEMENT_AMBASSADORS.push(...(core.ambassadors||[]).map(a=>({
     id:a.id,name:a.display_name||a.share_ambassador_id,staffId:a.share_ambassador_id,
     bu:a.business_unit,brand:a.brand,store:a.store,country:a.country,
     accountStatus:a.status,
-    lastLogin:a.last_login_at||"",activity:a.last_login_at && Date.now()-new Date(a.last_login_at).getTime()<=60*86400000?"Active":"Needs inactivity review",sharePerformance:null,ambassadorPerformance:null,
+    lastLogin:a.last_login_at||"",score:scoreByAmbassador.get(a.id)??null,activity:a.last_login_at && Date.now()-new Date(a.last_login_at).getTime()<=60*86400000?"Active":"Needs inactivity review",sharePerformance:null,ambassadorPerformance:null,
     acquisition:null,salesPenetration:null,servicePulse:null,trainingCompletion:null,knowledgeScore:null
   })));
   MANAGEMENT_SUBMISSIONS.splice(0,MANAGEMENT_SUBMISSIONS.length);
@@ -125,7 +126,7 @@ export async function loadCoreData(user){
   MANAGEMENT_RECOGNITION.splice(0,MANAGEMENT_RECOGNITION.length);
   for(const item of ranks.items||[])MANAGEMENT_RECOGNITION.push({
     rank:item.rank,ambassador:item.ambassadorId,bu:item.businessUnit,brand:item.brand,
-    performance:item.engagements,acquisition:null,recognition:"Engagement activity"
+    performance:item.performanceScore??null,engagements:item.engagements,acquisition:null,recognition:"Recorded programme activity"
   });
   const campaignRows=(core.communications||[]).filter(x=>x.type==="Campaign"&&x.status==="Live");
   const broadcasts=(core.communications||[]).filter(x=>x.type==="Broadcast"&&x.status==="Live");
