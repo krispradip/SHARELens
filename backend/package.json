@@ -11,7 +11,6 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.920.0",
     "argon2": "^0.43.0",
     "pg": "^8.16.3"
   }
