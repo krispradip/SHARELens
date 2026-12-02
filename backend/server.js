@@ -245,6 +245,31 @@ async function handler(req,res){
     return json(res,200,{ok:true});
   }
   // Submission identity and scope are derived from the server session, never browser form metadata.
+  const submissionEdit=/^\/api\/submissions\/([a-f0-9-]{36})$/.exec(path);
+  if(submissionEdit&&req.method==="PATCH"){
+    const q=await pool.query("SELECT s.*,a.user_id FROM s360_submissions s JOIN s360_ambassadors a ON a.id=s.ambassador_id WHERE s.id=$1",[submissionEdit[1]]);
+    if(!q.rowCount)throw fail(404,"Submission not found");
+    const record=q.rows[0],scopes=await getScopes(pool,actor);
+    if(!mayReadAmbassador(actor,scopes,record))throw fail(403,"Permission denied");
+    const data=await body(req);
+    if(actor.role==="ambassador"&&record.user_id!==actor.id)throw fail(403,"Permission denied");
+    if(actor.role==="ambassador"&&!["closed","submitted"].includes(String(data.status||"").toLowerCase()))throw fail(403,"Only closing or resubmitting your own form is permitted");
+    const status=String(data.status||record.status).toLowerCase().includes("closed")?"closed":
+      String(data.status||record.status).toLowerCase();
+    if(!["submitted","under_review","verified","rejected","closed"].includes(status))throw fail(400,"Invalid submission status");
+    const additional=data.data&&typeof data.data==="object"&&!Array.isArray(data.data)?data.data:{};
+    const answers={...record.answers,...additional};
+    if(JSON.stringify(answers).length>24000)throw fail(413,"Form too large");
+    const updated=await transaction(async client=>{
+      const result=await client.query("UPDATE s360_submissions SET status=$1,answers=$2,updated_at=now() WHERE id=$3 RETURNING id,status,answers,updated_at",
+        [status,JSON.stringify(answers),record.id]);
+      await client.query("INSERT INTO s360_submission_reviews(submission_id,reviewer_id,previous_status,new_status,notes) VALUES($1,$2,$3,$4,$5)",
+        [record.id,actor.id,record.status,status,null]);
+      await audit(client,actor,"submission.update",actor.id,{submission_id:record.id,status});
+      return result.rows[0];
+    });
+    return json(res,200,{item:updated});
+  }
   if(path==="/api/submissions"&&req.method==="GET"){
     const scopes=await getScopes(pool,actor);
     const result=await pool.query(`SELECT s.id,s.form_key,s.form_version,s.status,s.answers,s.activity_at,s.received_at,
