@@ -1,4 +1,5 @@
 import {apiRequest,isCorporateApiMode} from "./apiAuthClient.js";
+import {hydrateAmbassadorScoringPolicy,clearAmbassadorScoringPolicy} from "./ambassadorScoreService.js";
 import {hydrateSubmissions,clearSubmissions} from "./submissionService.js";
 import {hydrateManagementData,clearManagementData} from "./managementActionService.js";
 import {setAuthenticatedAmbassador} from "./userContextService.js";
@@ -11,7 +12,7 @@ export const currentDashboard=()=>dashboard;
 export const currentLeaderboard=()=>leaderboard;
 export function resetCoreData(){
   dashboard=null;leaderboard=null;coreReady=false;
-  clearSubmissions();clearManagementData();clearLoginActivity();setAuthenticatedAmbassador(null,null);
+  clearSubmissions();clearManagementData();clearLoginActivity();setAuthenticatedAmbassador(null,null);clearAmbassadorScoringPolicy();
 }
 function applyNumbers(payload){
   const submissions=payload.submissions||{};
@@ -54,13 +55,15 @@ function applyNumbers(payload){
 }
 export async function loadCoreData(user){
   if(!isCorporateApiMode)return;
-  const [core,metrics,ranks]=await Promise.all([
+  const [core,metrics,ranks,scoring]=await Promise.all([
     apiRequest("/api/core/bootstrap"),
     apiRequest("/api/core/dashboard"),
-    apiRequest("/api/core/leaderboard")
+    apiRequest("/api/core/leaderboard"),
+    apiRequest("/api/core/scoring-policy")
   ]);
   resetCoreData();
   hydrateSubmissions(core.submissions||[]);
+  hydrateAmbassadorScoringPolicy(scoring.policy);
   hydrateManagementData(core);
   setAuthenticatedAmbassador(user,core.ambassador);
   if(core.user?.last_login_at)hydrateLastLogin(user.id,core.user.last_login_at);
