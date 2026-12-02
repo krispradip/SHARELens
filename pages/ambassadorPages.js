@@ -2139,10 +2139,7 @@ export function submitManualTransactionFormV012() {
     issueReason: reason,
     notes: fieldValue("mt-notes"),
     receiptFileName: receipt?.name || "",
-    validationComplete: true,
-    payloadSent: true,
-    oneViewTicketId: `OV-${String(Date.now()).slice(-7)}`,
-    status: "Open in OneView"
+    status: "Submitted"
   });
 }
 
