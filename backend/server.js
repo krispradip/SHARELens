@@ -450,7 +450,7 @@ async function handler(req,res){
     }
     const ambassadorId=clean(data.ambassador_id);
     if(!/^[a-f0-9-]{36}$/i.test(ambassadorId))throw fail(400,"Select an existing Ambassador");
-    const q=await pool.query(`SELECT a.*,u.status FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id WHERE a.id=$1`,[ambassadorId]);
+    const q=await pool.query(`SELECT a.*,u.status,u.display_name FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id WHERE a.id=$1`,[ambassadorId]);
     if(!q.rowCount)throw fail(404,"Ambassador not found");
     if(q.rows[0].status==="inactive")throw fail(400,"Ambassador is already offboarded");
     if(actor.role==="manager"&&!matchesScope(scopes,q.rows[0]))throw fail(403,"Outside permitted scope");
@@ -507,7 +507,7 @@ async function handler(req,res){
   }
   if(path==="/api/ambassadors"&&req.method==="GET"){
     const ids=await visibleAmbassadorIds(pool,actor);
-    const q=await pool.query(`SELECT a.*,u.display_name,u.login,u.status FROM s360_ambassadors a
+    const q=await pool.query(`SELECT a.*,u.display_name,u.login,u.status,u.must_change_password FROM s360_ambassadors a
       JOIN s360_users u ON u.id=a.user_id WHERE a.id=ANY($1::uuid[])
       ORDER BY a.created_at DESC LIMIT 500`,[ids]);
     return json(res,200,{items:q.rows});
