@@ -822,16 +822,10 @@ export function renderAmbassadorHomeV012() {
           <strong>${escapeHtml(user.brand)} · ${escapeHtml(user.location)}</strong>
         </div>
 
-        <div class="v12-profile-qr-wrap" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
-          <div style="max-width:145px;text-align:center">
-            <img class="v12-profile-qr-image" src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.maf.share" alt="Public Google Play SHARE app download QR" loading="lazy">
-            <a href="https://play.google.com/store/apps/details?id=com.maf.share" target="_blank" rel="noopener noreferrer">Android · Google Play</a>
-          </div>
-          <div style="max-width:145px;text-align:center">
-            <img class="v12-profile-qr-image" src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=https%3A%2F%2Fapps.apple.com%2Fae%2Fapp%2Fshare-rewards%2Fid1465450657" alt="Public Apple App Store SHARE app download QR" loading="lazy">
-            <a href="https://apps.apple.com/ae/app/share-rewards/id1465450657" target="_blank" rel="noopener noreferrer">iPhone · App Store</a>
-          </div>
-          <small style="flex-basis:100%">Public app-download QR codes. Personalised Adjust QR pending. Public downloads are not attributed to an Ambassador.</small>
+        <div class="v12-profile-qr-wrap" style="display:flex;flex-direction:column;gap:8px;justify-content:center">
+          <strong style="font-size:13px">Personal acquisition QR</strong>
+          <span style="font-size:12px">Not available — awaiting the approved personalised Adjust QR integration.</span>
+          <small>Public SHARE app-download links do not record Ambassador acquisition and are not shown as personal QR codes.</small>
         </div>
       </div>
     </div>
