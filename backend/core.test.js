@@ -56,3 +56,48 @@ test("Admin integration test explicitly reports unavailable provider",async()=>{
  assert.equal(res.response.payload.reason,"external_integration_pending");
  assert.equal(auditLogged,true);
 });
+
+test("Ambassador leaderboard is restricted to their own country AND business unit",async()=>{
+  const actor={id:"user-1",role:"ambassador"};
+  const own={id:"id-1",user_id:"user-1",share_ambassador_id:"SHARE-001",
+    country:"UAE",business_unit:"Entertainment",brand:"VOX",store:"Store A"};
+  const other={...own,id:"id-2",user_id:"user-2",share_ambassador_id:"SHARE-002",store:"Store B"};
+  let countryScope=false;
+  const pool={query:async(sql,args)=>{
+    if(sql.includes("WHERE a.user_id=$1"))return {rows:[own]};
+    if(sql.includes("WHERE a.business_unit=$1 AND a.country=$2")){
+      countryScope=true;
+      assert.deepEqual(args,["Entertainment","UAE"]);
+      return {rows:[own,other]};
+    }
+    if(sql.includes("engagement_count")){
+      assert.match(sql,/form_key NOT IN/);
+      return {rows:[{ambassador_id:"id-1",engagement_count:2},{ambassador_id:"id-2",engagement_count:4}]};
+    }
+    throw Error("Unexpected SQL "+sql);
+  }};
+  const {ctx,res}=invocation("/api/core/leaderboard",actor,pool);
+  await handleCore(ctx);
+  assert.equal(countryScope,true);
+  assert.equal(res.response.payload.scope.country,"UAE");
+  assert.equal(res.response.payload.scope.businessUnit,"Entertainment");
+  assert.equal(res.response.payload.items.length,2);
+  assert.equal(res.response.payload.own.rank,2);
+  assert.equal(res.response.payload.items[0].ambassadorUuid,undefined);
+  assert.match(res.response.payload.items[0].ambassadorId,/•••/);
+});
+test("Programme Lead leaderboard includes all assigned programme records",async()=>{
+  const actor={id:"programme",role:"service"};
+  const pool={query:async(sql)=>{
+    if(sql.includes("FROM s360_ambassadors a"))return {rows:[
+      {id:"id-a",share_ambassador_id:"SHARE-A",country:"UAE",business_unit:"Retail",brand:"Carrefour",store:"A"},
+      {id:"id-b",share_ambassador_id:"SHARE-B",country:"KSA",business_unit:"Entertainment",brand:"VOX",store:"B"}
+    ]};
+    if(sql.includes("engagement_count"))return {rows:[]};
+    throw Error("Unexpected query "+sql);
+  }};
+  const {ctx,res}=invocation("/api/core/leaderboard",actor,pool);
+  await handleCore(ctx);
+  assert.equal(res.response.payload.items.length,2);
+  assert.equal(res.response.payload.scope.type,"all_programme");
+});
