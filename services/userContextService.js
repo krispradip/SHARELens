@@ -26,8 +26,16 @@ import { USERS } from "../data/platformData.js";
    permissions and analytics.
 ========================================================= */
 
+let liveContext = null;
+export function setAuthenticatedAmbassador(user,ambassador){
+  if(!ambassador){liveContext=null;return;}
+  liveContext = {userId:user.id,staffId:ambassador.share_ambassador_id,shareId:ambassador.share_ambassador_id,
+    employeeId:ambassador.external_staff_id||"",name:user.display_name,initials:user.display_name.split(/\\s+/).map(x=>x[0]).join("").slice(0,2),
+    role:"Ambassador",country:ambassador.country,businessUnit:ambassador.business_unit,brand:ambassador.brand,
+    store:ambassador.store,location:ambassador.store,manager:ambassador.manager_name||"",employer:ambassador.employer};
+}
 export function getUserContext(role = "ambassador") {
-  return { ...(USERS[role] || USERS.ambassador) };
+  return liveContext && role==="ambassador" ? {...liveContext} : { ...(USERS[role] || USERS.ambassador) };
 }
 
 export function buildSubmissionContext(role = "ambassador") {
