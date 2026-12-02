@@ -43,5 +43,12 @@ jobs:
         run: npm test
       - name: Run isolated PostgreSQL 16 end-to-end smoke tests
         run: node backend/uat.smoke.js
+      - name: Install browser test runtime
+        working-directory: backend
+        run: |
+          npm install --no-save playwright --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Exercise authenticated UI with Chromium
+        run: node backend/uat.browser.js
       - name: Build the same application Docker context used by corporate CI
         run: docker build -t share-service360-uat:check .
