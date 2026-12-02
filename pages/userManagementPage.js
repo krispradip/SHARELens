@@ -16,7 +16,7 @@ export function renderUserManagementPage(){
     </form></section>
   <section class="dashboard-card" style="margin-top:18px"><h3>Existing Users</h3><p id="s360-users-message" role="status">${esc(message)}</p>
    <div style="overflow-x:auto"><table class="s360-management-table"><thead><tr><th>Name</th><th>Login</th><th>Role</th><th>Status</th><th>Reset</th></tr></thead><tbody>
-   ${users.map(u=>`<tr><td>${esc(u.display_name)}</td><td>${esc(u.login)}</td><td>${esc(u.role)}</td><td>${esc(u.status)}</td><td><button onclick="resetLeadPassword('${esc(u.id)}')">Reset password</button></td></tr>`).join("")}</tbody></table></div>
+   ${users.map(u=>`<tr><td>${esc(u.display_name)}</td><td>${esc(u.login)}</td><td>${esc(u.role)}</td><td>${esc(u.status)}</td><td><button onclick="s360EditLead('${esc(u.id)}')">Edit</button> <button onclick="resetLeadPassword('${esc(u.id)}')">Reset password</button></td></tr>`).join("")}</tbody></table></div>
   </section>`;
 }
 export async function loadUserManagement(){
@@ -39,3 +39,25 @@ export async function resetLeadPassword(id){
  catch(e){alert(e.message);}
 }
 export function clearUserManagement(){users=[];message="";}
+
+export async function editLeadUser(id){
+  try{
+    const result=await apiRequest("/api/users/"+encodeURIComponent(id));
+    const u=result.user;
+    if(!["service","manager"].includes(u.role)){alert("Administrator and Ambassador profiles use their dedicated management screens.");return;}
+    const scope=result.scopes?.[0]||{country:"*",business_unit:"*",brand:"*",store:"*"};
+    const name=prompt("Full name",u.display_name);if(name===null)return;
+    const role=prompt("Role (service = Programme Lead; manager = BU Lead)",u.role);if(role===null)return;
+    const status=prompt("Status (active/inactive)",u.status);if(status===null)return;
+    const fields=["country","business_unit","brand","store"];
+    const changed={};
+    for(const field of fields){
+      const value=prompt("Assigned "+field+" (* = all)",scope[field]||"*");if(value===null)return;
+      changed[field]=value.trim();
+    }
+    await apiRequest("/api/users/"+encodeURIComponent(id),{method:"PATCH",body:{
+      display_name:name.trim(),role:role.trim(),status:status.trim(),scopes:[changed]
+    }});
+    await loadUserManagement();
+  }catch(error){alert(error.message);}
+}
