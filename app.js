@@ -8614,15 +8614,6 @@ window.analyseInlineInteraction =
 window.openPerformanceInteraction =
   openPerformanceInteraction;
 
-window.runAmbassadorOverallAnalysis =
-  runAmbassadorOverallAnalysis;
-
-window.runManagerAnalysis =
-  runManagerAnalysis;
-
-window.runServiceAnalysis =
-  runServiceAnalysis;
-
 window.answerKnowledgeQuestion =
   answerKnowledgeQuestion;
 
