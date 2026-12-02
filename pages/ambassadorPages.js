@@ -208,7 +208,7 @@ function metricCard(metric) {
           ${escapeHtml(metric.label)}
           ${tooltip(tooltipCopy[metric.key] || metric.description || "")}
         </span>
-        <span class="v12-target">Target ${metric.target}${metric.unit}</span>
+        ${isCorporateApiMode?"":`<span class="v12-target">Target ${metric.target}${metric.unit}</span>`}
       </div>
 
       <strong
@@ -521,7 +521,7 @@ function ambassadorPerformanceCard() {
           </h2>
 
           <p>
-            Your participation and engagement in the SHARE Ambassador programme.
+            Your recorded participation and engagement in the SHARE Ambassador programme. The overall score requires Admin-configured targets.
           </p>
 
         </div>
@@ -884,7 +884,7 @@ export function renderAmbassadorHomeV012() {
                 data-count-to="${ACQUISITION.membersAcquired??""}"
                 data-decimals="0"
               >${ACQUISITION.membersAcquired??"Unavailable"}</span>
-              <small>/ ${ACQUISITION.target}</small>
+              ${isCorporateApiMode?"":`<small>/ ${ACQUISITION.target}</small>`}
             </strong>
 
             <span>
@@ -898,7 +898,7 @@ export function renderAmbassadorHomeV012() {
           <div class="v12-acquisition-progress">
             <div>
               <span>Target progress</span>
-              <strong>${ACQUISITION.membersAcquired==null?"Unavailable":Math.round((ACQUISITION.membersAcquired / ACQUISITION.target) * 100)+"%"}</strong>
+              <strong>${isCorporateApiMode?"Not connected":ACQUISITION.membersAcquired==null?"Unavailable":Math.round((ACQUISITION.membersAcquired / ACQUISITION.target) * 100)+"%"}</strong>
             </div>
 
             <div class="v12-acquisition-progress-track">
