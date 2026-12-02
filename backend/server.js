@@ -92,7 +92,7 @@ async function getScopes(client,user){
 async function actorFrom(req){
   const match=/^Bearer ([A-Za-z0-9_-]{32,})$/.exec(req.headers.authorization||"");
   if(!match)throw fail(401,"Authentication required");
-  const result=await pool.query(`SELECT u.id,u.login,u.role,u.status,u.display_name FROM s360_sessions s
+  const result=await pool.query(`SELECT u.id,u.login,u.role,u.status,u.display_name,u.must_change_password FROM s360_sessions s
      JOIN s360_users u ON u.id=s.user_id
      WHERE s.token_hash=$1 AND s.expires_at>now() AND u.status='active'`,[sha(match[1])]);
   if(!result.rowCount)throw fail(401,"Session expired or invalid");
@@ -147,17 +147,33 @@ async function handler(req,res){
   if(req.method==="POST"&&path==="/api/auth/login"){
     const data=await body(req),login=clean(data.login).toLowerCase(),password=data.password;
     if(!login||typeof password!=="string")throw fail(400,"Login and password are required");
-    const q=await pool.query("SELECT id,login,role,status,display_name,password_hash,identity_provider FROM s360_users WHERE login=$1",[login]);
+    const q=await pool.query("SELECT id,login,role,status,display_name,password_hash,identity_provider,must_change_password,temporary_password_expires_at FROM s360_users WHERE login=$1",[login]);
     const user=q.rows[0];
     // Uniform invalid-login response; no account enumeration.
     if(!user||user.status!=="active"||user.identity_provider!=="local"||!user.password_hash||
        !(await argon2.verify(user.password_hash,password)))throw fail(401,"Invalid credentials");
+    if(user.must_change_password && user.temporary_password_expires_at && new Date(user.temporary_password_expires_at)<new Date())throw fail(401,"Temporary password expired. Contact an administrator.");
     const token=randomBytes(32).toString("base64url");
     await pool.query("INSERT INTO s360_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '8 hours')",[sha(token),user.id]);
-    return json(res,200,{token,expiresInSeconds:sessionHours*3600,user:{id:user.id,login:user.login,display_name:user.display_name,role:user.role}});
+    return json(res,200,{token,expiresInSeconds:sessionHours*3600,user:{id:user.id,login:user.login,display_name:user.display_name,role:user.role,must_change_password:user.must_change_password}});
   }
   const actor=await actorFrom(req);
   if(path==="/api/auth/me"&&req.method==="GET")return json(res,200,{user:actor});
+  if(path==="/api/auth/change-password"&&req.method==="POST"){
+    const data=await body(req);
+    if(typeof data.current_password!=="string"||typeof data.new_password!=="string"||data.new_password.length<12||data.new_password.length>128)throw fail(400,"Current password and a new password of 12-128 characters are required");
+    if(data.current_password===data.new_password)throw fail(400,"New password must be different");
+    const row=await pool.query("SELECT password_hash FROM s360_users WHERE id=$1 AND identity_provider='local'",[actor.id]);
+    if(!row.rowCount||!await argon2.verify(row.rows[0].password_hash,data.current_password))throw fail(401,"Current password is incorrect");
+    await transaction(async client=>{
+      const hash=await argon2.hash(data.new_password,{type:argon2.argon2id});
+      await client.query("UPDATE s360_users SET password_hash=$1,must_change_password=false,temporary_password_expires_at=null,password_changed_at=now(),updated_at=now() WHERE id=$2",[hash,actor.id]);
+      await client.query("DELETE FROM s360_sessions WHERE user_id=$1 AND token_hash<>$2",[actor.id,sha(req.headers.authorization.slice(7))]);
+      await audit(client,actor,"user.password-changed",actor.id);
+    });
+    return json(res,200,{ok:true,must_change_password:false});
+  }
+  if(actor.must_change_password)throw fail(403,"Password change required before using the application");
   if(path==="/api/auth/logout"&&req.method==="POST"){
     const token=req.headers.authorization.slice(7);
     await pool.query("DELETE FROM s360_sessions WHERE token_hash=$1",[sha(token)]);
@@ -181,7 +197,7 @@ async function handler(req,res){
     }
     return json(res,201,await transaction(async client=>{
       const hash=await argon2.hash(data.password,{type:argon2.argon2id});
-      const u=await client.query("INSERT INTO s360_users(login,password_hash,role,display_name) VALUES($1,$2,$3,$4) RETURNING id",[login,hash,role,name]);
+      const u=await client.query("INSERT INTO s360_users(login,password_hash,role,display_name,must_change_password,temporary_password_expires_at) VALUES($1,$2,$3,$4,true,now()+interval '7 days') RETURNING id",[login,hash,role,name]);
       const uid=u.rows[0].id;
       for(const scope of scopes)await client.query(
         "INSERT INTO s360_user_scopes(user_id,country,business_unit,brand,store) VALUES($1,$2,$3,$4,$5)",
@@ -199,7 +215,7 @@ async function handler(req,res){
     if(!row.rowCount)throw fail(404,"User not found");
     await transaction(async client=>{
       const hashed=await argon2.hash(data.password,{type:argon2.argon2id});
-      await client.query("UPDATE s360_users SET password_hash=$1,updated_at=now() WHERE id=$2",[hashed,data.user_id]);
+      await client.query("UPDATE s360_users SET password_hash=$1,must_change_password=true,temporary_password_expires_at=now()+interval '7 days',updated_at=now() WHERE id=$2",[hashed,data.user_id]);
       await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[data.user_id]);
       await audit(client,actor,"user.password-reset",data.user_id);
     });
@@ -223,8 +239,8 @@ async function handler(req,res){
       const scopes=await getScopes(client,actor);
       if(actor.role!=="admin"&&!matchesScope(scopes,profile))throw fail(403,"Outside permitted organisation scope");
       const hash=await argon2.hash(password,{type:argon2.argon2id});
-      const u=await client.query(`INSERT INTO s360_users(login,password_hash,role,display_name)
-        VALUES($1,$2,'ambassador',$3) RETURNING id`,[login,hash,name]);
+      const u=await client.query(`INSERT INTO s360_users(login,password_hash,role,display_name,must_change_password,temporary_password_expires_at)
+        VALUES($1,$2,'ambassador',$3,true,now()+interval '7 days') RETURNING id`,[login,hash,name]);
       const id=u.rows[0].id;
       const a=await client.query(`INSERT INTO s360_ambassadors
         (user_id,share_ambassador_id,employer,business_unit,brand,store,country,external_staff_id,manager_name)
