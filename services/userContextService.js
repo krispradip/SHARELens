@@ -1,4 +1,5 @@
 import { USERS } from "../data/platformData.js";
+import {isCorporateApiMode as isProductionMode} from "./apiAuthClient.js";
 
 /* =========================================================
    SERVICE: User Context Service
@@ -30,11 +31,12 @@ let liveContext = null;
 export function setAuthenticatedAmbassador(user,ambassador){
   if(!ambassador){liveContext=null;return;}
   liveContext = {userId:user.id,staffId:ambassador.share_ambassador_id,shareId:ambassador.share_ambassador_id,
-    employeeId:ambassador.external_staff_id||"",name:user.display_name,initials:user.display_name.split(/\\s+/).map(x=>x[0]).join("").slice(0,2),
+    employeeId:ambassador.external_staff_id||"",name:user.display_name,initials:user.display_name.split(/\s+/).map(x=>x[0]).join("").slice(0,2),
     role:"Ambassador",country:ambassador.country,businessUnit:ambassador.business_unit,brand:ambassador.brand,
     store:ambassador.store,location:ambassador.store,manager:ambassador.manager_name||"",employer:ambassador.employer};
 }
 export function getUserContext(role = "ambassador") {
+  if (isProductionMode() && !liveContext && role==="ambassador") return {userId:"",staffId:"",name:"Ambassador",country:"",businessUnit:"",brand:"",store:"",location:""};
   return liveContext && role==="ambassador" ? {...liveContext} : { ...(USERS[role] || USERS.ambassador) };
 }
 
