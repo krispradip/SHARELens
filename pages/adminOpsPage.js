@@ -1,17 +1,18 @@
 import {apiRequest} from "../services/apiAuthClient.js";
 const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
-let integrations=[],health=null,audit=[],settings=[],error="",loaded=false;
+let integrations=[],health=null,audit=[],settings=[],manualRouting=null,error="",loaded=false;
 export async function loadAdminOperations(){
   try{
-    const [a,b,c,d]=await Promise.all([
+    const [a,b,c,d,e]=await Promise.all([
       apiRequest("/api/core/admin/integrations"),apiRequest("/api/core/admin/health"),
-      apiRequest("/api/core/admin/audit"),apiRequest("/api/core/admin/settings")
+      apiRequest("/api/core/admin/audit"),apiRequest("/api/core/admin/settings"),
+      apiRequest("/api/core/admin/manual-transaction-routing")
     ]);
-    integrations=a.items||[];health=b;audit=c.items||[];settings=d.items||[];error="";loaded=true;
+    integrations=a.items||[];health=b;audit=c.items||[];settings=d.items||[];manualRouting=e;error="";loaded=true;
   }catch(e){error=e.message;loaded=true;}
   window.refreshAdminOps?.();
 }
-export function clearAdminOperations(){integrations=[];health=null;audit=[];settings=[];loaded=false;error="";}
+export function clearAdminOperations(){integrations=[];health=null;audit=[];settings=[];manualRouting=null;loaded=false;error="";}
 export function renderAdminIntegrations(){
   return `<section class="page-heading"><span class="section-label">PLATFORM</span>
     <h1>Integrations & Health</h1><p>Manage external integration readiness and inspect SHARE Service360 diagnostics.</p></section>
@@ -27,6 +28,24 @@ export function renderAdminIntegrations(){
           ${x.enabled?"Disable":"Enable registry entry"}</button>
       </section>`).join("")||'<section class="dashboard-card">No configured integration records.</section>'}
     </div>
+    <section class="dashboard-card" style="margin-top:18px">
+      <span class="section-label">MANUAL TRANSACTION INTEGRATION</span>
+      <h3>CRM routing and contact-centre email fallback</h3>
+      <p>Every request is saved to PostgreSQL first. CRM routing takes priority when connected; the configured email is a fallback if CRM delivery fails or is unavailable.</p>
+      <p><strong>CRM:</strong> Not connected
+      · <strong>Corporate email relay:</strong> ${manualRouting?.email_relay_configured?"Configured":"Not configured"}</p>
+      <label for="s360-manual-fallback-email">Contact-centre fallback email address</label>
+      <input id="s360-manual-fallback-email" type="email" autocomplete="off"
+        style="display:block;width:min(100%,460px);padding:10px;margin:8px 0"
+        placeholder="Enter approved contact-centre email address"
+        value="${esc(manualRouting?.configuration?.fallback_email||"")}">
+      <label><input id="s360-manual-fallback-enabled" type="checkbox"
+        ${manualRouting?.configuration?.fallback_enabled?"checked":""}> Enable fallback routing when delivery is operational</label>
+      <p>Queued: ${(manualRouting?.delivery_counts||[]).filter(x=>x.state==="fallback_pending").reduce((n,x)=>n+x.total,0)}
+       · Manual attention: ${(manualRouting?.delivery_counts||[]).filter(x=>x.state==="manual_attention").reduce((n,x)=>n+x.total,0)}</p>
+      <button class="small-button" type="button" onclick="s360SaveManualRouting()">Save fallback configuration</button>
+      <small style="display:block;margin-top:10px">Saving this address does not send an email. Actual dispatch requires the approved corporate mail relay and tested delivery worker.</small>
+    </section>
     <section class="dashboard-card" style="margin-top:18px">
       <h3>Application Health</h3>
       <p id="s360-admin-health-message">${loaded?"Database: "+esc(health?.database||"Not available"):"Loading..."}</p>
@@ -56,4 +75,15 @@ export async function setAdminIntegration(key,enabled){
   if(!confirm("Change "+key+" registry setting? This does not connect an external service."))return;
   try{await apiRequest("/api/core/admin/integrations",{method:"PATCH",body:{integration_key:key,enabled}});await loadAdminOperations();}
   catch(error){alert(error.message);}
+}
+
+export async function saveManualRouting(){
+  const address=document.getElementById("s360-manual-fallback-email")?.value?.trim()||"";
+  const enabled=Boolean(document.getElementById("s360-manual-fallback-enabled")?.checked);
+  try{
+    const result=await apiRequest("/api/core/admin/manual-transaction-routing",{method:"PATCH",
+      body:{crm_enabled:false,fallback_enabled:enabled,fallback_email:address}});
+    await loadAdminOperations();
+    alert(result.notice||"Fallback routing settings saved.");
+  }catch(error){alert(error.message);}
 }
