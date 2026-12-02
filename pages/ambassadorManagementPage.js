@@ -1,10 +1,12 @@
 import {apiRequest} from "../services/apiAuthClient.js";
+import {getAmbassadorRequests,getAmbassadorRequestError} from "../services/ambassadorRequestsService.js";
 
 let ambassadors=[];
 let loading=false;
 let errorMessage="";
 const safe=value=>String(value??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
 export function renderAmbassadorManagementPage(){
+  const pending=getAmbassadorRequests().filter(r=>r.state==="pending");
   return `<section class="page-heading"><span class="section-label">PROGRAMME OPERATIONS</span>
     <h1>Ambassador Management</h1>
     <p>Add, activate and deactivate SHARE Ambassadors. Existing history is retained.</p></section>
@@ -48,6 +50,27 @@ export function renderAmbassadorManagementPage(){
       <p>On first login, the Ambassador must replace the temporary password before accessing the platform.</p>
       <button class="primary-button" type="submit">Create Ambassador</button>
       </form>
+    </section>
+    <section class="dashboard-card" style="margin-bottom:18px">
+      <h3>Pending Ambassador Requests (${pending.length})</h3>
+      <p>Review nominations from BU/Programme Leads. Only the Platform Admin can set a temporary password and approve account creation or offboarding.</p>
+      <p role="status">${safe(getAmbassadorRequestError())}</p>
+      <div style="overflow-x:auto"><table class="s360-management-table">
+        <thead><tr><th>Request</th><th>Ambassador</th><th>Location</th><th>Requested by</th><th>Admin decision</th></tr></thead>
+        <tbody>${pending.map(r=>`<tr><td>${safe(r.request_type==="onboard"?"Onboarding":"Offboarding")}</td>
+          <td>${safe(r.display_name||r.existing_ambassador_name)}<small style="display:block">${safe(r.employer||"")} ${safe(r.reason||"")}</small></td>
+          <td>${safe(r.country)} / ${safe(r.business_unit)} / ${safe(r.brand)} / ${safe(r.store)}</td>
+          <td>${safe(r.requested_by_name)}</td>
+          <td>
+            ${r.request_type==="onboard"?`<label class="s360-form-field">Temporary password
+              <input type="password" id="s360-request-password-${safe(r.id)}" minlength="12" maxlength="128" autocomplete="new-password" placeholder="12+ characters">
+              </label>`:""}
+            <label class="s360-form-field">Decision note (optional)
+              <input id="s360-request-note-${safe(r.id)}" maxlength="500">
+            </label>
+            <button type="button" onclick="s360DecideAmbassadorRequest('${safe(r.id)}','approve')">Approve</button>
+            <button type="button" onclick="s360DecideAmbassadorRequest('${safe(r.id)}','reject')">Reject</button>
+          </td></tr>`).join("")||'<tr><td colspan="5">No pending requests.</td></tr>'}</tbody></table></div>
     </section>
     <section class="dashboard-card">
       <h3>Ambassadors</h3>
