@@ -18,7 +18,7 @@ import {
 
 import { getInteractionSnapshot } from "../services/interactionMetricsService.js";
 import {isCorporateApiMode} from "../services/apiAuthClient.js";
-import {getAmbassadorRequests,getAmbassadorRequestError,getLifecycleNotice,getBulkNotice} from "../services/ambassadorRequestsService.js";
+import {getAmbassadorRequests,getAmbassadorRequestError,getLifecycleNotice,getBulkNotice,renderUatRecoveryPanel} from "../services/ambassadorRequestsService.js";
 import {getSubmissions} from "../services/submissionService.js";
 
 import {
@@ -1374,6 +1374,7 @@ export function renderManagementLifecycleV012(programmeLead=false){
       </form>
     </section>
     <p id="s360-lifecycle-message" role="status">${esc(getLifecycleNotice())}</p>
+    ${isCorporateApiMode?renderUatRecoveryPanel():""}
   `);
 }
 
