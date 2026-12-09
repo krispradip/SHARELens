@@ -7,6 +7,7 @@ import argon2 from "argon2";
 import pg from "pg";
 import {handleCore,visibleAmbassadorIds} from "./core.js";
 import {runMigrations} from "./migrate.js";
+import {emailReady,sendWelcomeEmail,sendResetEmail} from "./email.js";
 import {canManageAmbassadors,mayReadAmbassador,mayManageAmbassador,matchesScope} from "./access.js";
 
 const pool = new pg.Pool({connectionString:process.env.DATABASE_URL,
@@ -87,17 +88,30 @@ const clean=(s,max=120)=>typeof s==="string" ? s.trim().slice(0,max) : "";
 const assertValue=(v,name)=>{const x=clean(v);if(!x)throw fail(400,name+" is required");return x;};
 const INITIAL_SETUP_CODE_SHA256="74ad88426159e6f41fd9063dd715380b3878071cc546ab1e3e82e85a4b3ae16c";
 const initialSetupAttempts=new Map();
+const passwordResetAttempts=new Map();
 const scopeColumns=["country","business_unit","brand","store"];
-const normalizeProfile=input=>({
-  employer:assertValue(input.employer,"employer"),
-  business_unit:assertValue(input.business_unit,"business_unit"),
+const emailRE=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const countries=["UAE","Saudi Arabia","Oman","Bahrain","Kuwait","Qatar","Egypt"];
+const mafBUs=["Shopping Malls","Carrefour","Entertainment","Lifestyle"];
+const tempPassword=()=>randomBytes(24).toString("base64url");
+const normalizeProfile=input=>{
+ const email_address=assertValue(input.email_address,"Email address").toLowerCase(),employment_type=assertValue(input.employment_type,"Employment type"),country=assertValue(input.country,"Country");
+ if(email_address.length>254||!emailRE.test(email_address))throw fail(400,"Enter a valid email");
+ if(!["MAF","Tenant"].includes(employment_type))throw fail(400,"Employment type must be MAF or Tenant");
+ if(!countries.includes(country))throw fail(400,"Select a valid country");
+ if(employment_type==="MAF"&&!mafBUs.includes(input.business_unit))throw fail(400,"Select a valid MAF BU");
+ if(employment_type==="Tenant"&&clean(input.business_unit)&&input.business_unit!=="Tenant")throw fail(400,"BU is not applicable for Tenant");
+ return {email_address,employment_type,
+  employer:employment_type==="MAF"?"MAF":assertValue(input.employer,"Tenant company"),
+  business_unit:employment_type==="Tenant"?"Tenant":input.business_unit,
   brand:assertValue(input.brand,"brand"),
   store:assertValue(input.store,"store"),
   country:assertValue(input.country,"country"),
   external_staff_id:clean(input.external_staff_id)||null,
   share_membership_id:clean(input.share_membership_id)||null,
   manager_name:clean(input.manager_name)||null
-});
+ };
+};
 async function getScopes(client,user){
   if(user.role==="admin")return [];
   const q=await client.query("SELECT country,business_unit,brand,store FROM s360_user_scopes WHERE user_id=$1",[user.id]);
@@ -139,6 +153,27 @@ async function transaction(run){
   try{await client.query("BEGIN");const result=await run(client);await client.query("COMMIT");return result;}
   catch(err){await client.query("ROLLBACK");throw err;}finally{client.release();}
 }
+
+async function provisionAmbassador(actor,data){
+ if(!emailReady())throw fail(503,"Configure the email service before onboarding");
+ const p=normalizeProfile(data),name=assertValue(data.display_name,"Full name"),loginId="S360-"+randomBytes(10).toString("hex").toUpperCase(),password=tempPassword();
+ const created=await transaction(async client=>{
+  const check=await client.query("SELECT id FROM s360_ambassadors WHERE lower(email_address)=$1",[p.email_address]);
+  if(check.rowCount)throw fail(409,"Email already registered");
+  const hash=await argon2.hash(password,{type:argon2.argon2id});
+  const q=await client.query("INSERT INTO s360_users(login,password_hash,role,display_name,must_change_password,temporary_password_expires_at) VALUES($1,$2,'ambassador',$3,true,now()+interval '7 days') RETURNING id",[loginId.toLowerCase(),hash,name]);
+  const uid=q.rows[0].id;
+  const a=await client.query(`INSERT INTO s360_ambassadors
+  (user_id,share_ambassador_id,employer,business_unit,brand,store,country,external_staff_id,manager_name,share_membership_id,email_address,employment_type)
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id,share_ambassador_id,email_address`,
+  [uid,loginId,p.employer,p.business_unit,assertValue(data.brand,"Brand"),assertValue(data.store,"Store / Mall Location"),p.country,p.external_staff_id,p.manager_name,p.share_membership_id,p.email_address,p.employment_type]);
+  await audit(client,actor,"ambassador.create",uid,{ambassadorId:loginId});
+  return {ambassador:a.rows[0],user_id:uid};
+ });
+ try{await sendWelcomeEmail({email:p.email_address,name,login:loginId,password});return {...created,email_status:"accepted"};}
+ catch(e){console.error("Ambassador invitation failed",{user_id:created.user_id});await audit(pool,actor,"ambassador.invitation-failed",created.user_id);return {...created,email_status:"failed",warning:"Account created, invitation failed. Reset password to resend."};}
+}
+
 async function handler(req,res){
   const url=new URL(req.url,"http://localhost");
   const path=url.pathname;
@@ -514,30 +549,23 @@ async function handler(req,res){
     return json(res,200,{items:q.rows});
   }
   if(path==="/api/ambassadors"&&req.method==="POST"){
-    if(actor.role!=="admin")throw fail(403,"Only Platform Admin can provision Ambassador accounts");
-    const data=await body(req),profile=normalizeProfile(data);
-    // Ambassador identity is issued by SHARE Service360, never entered by the administrator.
-    // The same permanent identifier is used for login and is not recycled on deactivation.
-    const ambassadorId="S360-"+randomBytes(10).toString("hex").toUpperCase();
-    const login=ambassadorId.toLowerCase();
-    const name=assertValue(data.display_name,"display_name");
-    if(data.business_unit==="Tenant" && !clean(data.employer))throw fail(400,"Tenant name is required");
-    const password=data.password;
-    if(typeof password!=="string"||password.length<12)throw fail(400,"Password must have at least 12 characters");
-    return json(res,201,await transaction(async client=>{
-      const scopes=await getScopes(client,actor);
-      if(!["admin","service"].includes(actor.role)&&!matchesScope(scopes,profile))throw fail(403,"Outside permitted organisation scope");
-      const hash=await argon2.hash(password,{type:argon2.argon2id});
-      const u=await client.query(`INSERT INTO s360_users(login,password_hash,role,display_name,must_change_password,temporary_password_expires_at)
-        VALUES($1,$2,'ambassador',$3,true,now()+interval '7 days') RETURNING id`,[login,hash,name]);
-      const id=u.rows[0].id;
-      const a=await client.query(`INSERT INTO s360_ambassadors
-        (user_id,share_ambassador_id,employer,business_unit,brand,store,country,external_staff_id,manager_name,share_membership_id)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-        RETURNING id,share_ambassador_id`,[id,ambassadorId,profile.employer,profile.business_unit,profile.brand,profile.store,profile.country,profile.external_staff_id,profile.manager_name,profile.share_membership_id]);
-      await audit(client,actor,"ambassador.create",id,{ambassadorId});
-      return {ambassador:a.rows[0],user_id:id};
-    }));
+   if(!["admin","service"].includes(actor.role))throw fail(403,"Programme Lead or Admin required");
+   return json(res,201,await provisionAmbassador(actor,await body(req)));
+  }
+  if(path==="/api/ambassadors/bulk"&&req.method==="POST"){
+   if(!["admin","service"].includes(actor.role))throw fail(403,"Programme Lead or Admin required");
+   const data=await body(req,300000);
+   if(!Array.isArray(data.items)||!data.items.length||data.items.length>100)throw fail(400,"Provide 1-100 records");
+   const seen=new Set(),errors=[];
+   for(let i=0;i<data.items.length;i++){try{
+     const p=normalizeProfile(data.items[i]);assertValue(data.items[i].display_name,"Full name");assertValue(data.items[i].brand,"Brand");assertValue(data.items[i].store,"Store / Mall Location");
+     if(seen.has(p.email_address))throw fail(400,"Duplicate email in upload");seen.add(p.email_address);
+   }catch(e){errors.push({row:i+2,error:e.message});}}
+   if(errors.length)return json(res,422,{errors});
+   const results=[];
+   for(let i=0;i<data.items.length;i++){try{const result=await provisionAmbassador(actor,data.items[i]);results.push({row:i+2,ok:true,login:result.ambassador.share_ambassador_id,email_status:result.email_status});}
+    catch(e){results.push({row:i+2,ok:false,error:e.message});}}
+   return json(res,207,{results,created:results.filter(x=>x.ok).length});
   }
   const match=/^\/api\/ambassadors\/([a-f0-9-]{36})(?:\/(deactivate|activate))?$/.exec(path);
   if(match){
