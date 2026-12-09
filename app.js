@@ -8334,6 +8334,51 @@ async function initializeInitialAdminSetup(){
 }
 initializeInitialAdminSetup();
 
+function initializePasswordRecovery(){
+ if(!isCorporateApiMode)return;
+ const card=document.querySelector(".login-method-card");
+ if(!card)return;
+ const renderForm=(token="")=>{
+  card.innerHTML=`
+    <div class="login-method-heading"><strong>${token?"Reset your password":"Password recovery"}</strong>
+    <span>${token?"Set a new password using your recovery link.":"Enter your SHARE Service360 login ID or registered email address."}</span></div>
+    <form id="s360-recovery-form" class="s360-password-form">
+      ${token?`
+      <label>New password</label><input name="new_password" type="password" autocomplete="new-password" required minlength="12" maxlength="128">
+      <label>Confirm password</label><input name="confirm_password" type="password" autocomplete="new-password" required minlength="12" maxlength="128">
+      `:`
+      <label>Login ID or registered email</label><input name="identifier" type="text" autocomplete="username" required maxlength="254">
+      `}
+      <p id="s360-recovery-status" role="status"></p>
+      <button type="submit" class="primary-button">${token?"Reset Password":"Email Reset Instructions"}</button>
+      <button type="button" class="small-button" id="s360-recovery-back">Back to Sign In</button>
+    </form>`;
+  const form=card.querySelector("#s360-recovery-form"),status=card.querySelector("#s360-recovery-status");
+  card.querySelector("#s360-recovery-back").onclick=()=>{location.hash="";location.reload();};
+  form.onsubmit=async event=>{
+   event.preventDefault();const data=Object.fromEntries(new FormData(form).entries());
+   const button=form.querySelector('[type="submit"]');button.disabled=true;
+   try{
+    if(token){
+      if(data.new_password!==data.confirm_password)throw Error("Passwords do not match");
+      await apiRequest("/api/auth/confirm-reset",{method:"POST",body:{token,new_password:data.new_password}});
+      form.reset();location.hash="";status.textContent="Password updated. Select Back to Sign In.";
+    }else{
+      await apiRequest("/api/auth/forgot-password",{method:"POST",body:{identifier:data.identifier}});
+      form.reset();status.textContent="If the account is registered, a reset email will be sent.";
+    }
+   }catch(e){status.textContent=e.message||"Unable to process recovery request";}
+   finally{button.disabled=false;}
+  };
+ };
+ const token=location.hash.startsWith("#reset=")?decodeURIComponent(location.hash.slice(7)):"";
+ if(token){renderForm(token);return;}
+ const link=document.getElementById("s360-forgot-password");
+ if(link)link.onclick=()=>renderForm();
+}
+
+initializePasswordRecovery();
+
 window.signIn =
   signIn;
 window.s360SubmitAmbassadorRequest=submitAmbassadorRequest;
