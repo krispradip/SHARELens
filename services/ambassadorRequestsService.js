@@ -1,4 +1,4 @@
-import {parseAmbassadorUpload,downloadOnboardingTemplate} from "./onboardingUploadService.js";
+import {parseAmbassadorUpload,downloadOnboardingTemplate,downloadOnboardingXlsxTemplate} from "./onboardingUploadService.js";
 import {apiRequest,isCorporateApiMode} from "./apiAuthClient.js";
 
 let requests=[];
@@ -17,7 +17,7 @@ export async function loadAmbassadorRequests(){
 }
 
 let preview=null;
-export {downloadOnboardingTemplate};
+export {downloadOnboardingTemplate,downloadOnboardingXlsxTemplate};
 export function setOnboardingEmploymentType(type){
  const form=document.getElementById("s360-lifecycle-onboard");if(!form)return;
  const tenant=type==="Tenant",bu=form.querySelector('[name="business_unit"]'),company=form.querySelector('[name="employer"]');
