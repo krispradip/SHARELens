@@ -511,79 +511,11 @@ async function handler(req,res){
     const items=actor.role==="manager"?q.rows.filter(r=>matchesScope(scopes,r)):q.rows;
     return json(res,200,{items});
   }
-  if(path==="/api/ambassador-requests"&&req.method==="POST"){
-    if(!["admin","service","manager"].includes(actor.role))throw fail(403,"Permission denied");
-    const data=await body(req);
-    if(data.request_type!=="onboard"&&data.request_type!=="offboard")throw fail(400,"Invalid request type");
-    const scopes=await getScopes(pool,actor);
-    if(data.request_type==="onboard"){
-      const profile=normalizeProfile(data),name=assertValue(data.display_name,"Full name");
-      if(actor.role==="manager"&&!matchesScope(scopes,profile))throw fail(403,"Outside permitted scope");
-      const result=await pool.query(`INSERT INTO s360_ambassador_requests
-      (request_type,requested_by,display_name,employer,country,business_unit,brand,store,external_staff_id,manager_name,share_membership_id,reason)
-      VALUES('onboard',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-      [actor.id,name,profile.employer,profile.country,profile.business_unit,profile.brand,profile.store,
-       profile.external_staff_id,profile.manager_name,profile.share_membership_id,clean(data.reason,500)||null]);
-      await audit(pool,actor,"ambassador.request.onboard",null,{request_id:result.rows[0].id});
-      return json(res,201,{id:result.rows[0].id,state:"pending"});
-    }
-    const ambassadorId=clean(data.ambassador_id);
-    if(!/^[a-f0-9-]{36}$/i.test(ambassadorId))throw fail(400,"Select an existing Ambassador");
-    const q=await pool.query(`SELECT a.*,u.status,u.display_name FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id WHERE a.id=$1`,[ambassadorId]);
-    if(!q.rowCount)throw fail(404,"Ambassador not found");
-    if(q.rows[0].status==="inactive")throw fail(400,"Ambassador is already offboarded");
-    if(actor.role==="manager"&&!matchesScope(scopes,q.rows[0]))throw fail(403,"Outside permitted scope");
-    const result=await pool.query(`INSERT INTO s360_ambassador_requests
-      (request_type,requested_by,ambassador_id,country,business_unit,brand,store,display_name,reason)
-      VALUES('offboard',$1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-      [actor.id,ambassadorId,q.rows[0].country,q.rows[0].business_unit,q.rows[0].brand,q.rows[0].store,
-       q.rows[0].display_name||null,assertValue(data.reason,"Offboarding reason")]).catch(e=>{
-         if(e.code==="23505")throw fail(409,"An offboarding request is already pending");throw e;
-       });
-    await audit(pool,actor,"ambassador.request.offboard",q.rows[0].user_id,{request_id:result.rows[0].id});
-    return json(res,201,{id:result.rows[0].id,state:"pending"});
-  }
-  const requestDecision=new RegExp("^/api/ambassador-requests/([a-f0-9-]{36})/(approve|reject)$").exec(path);
-  if(requestDecision&&req.method==="POST"){
-    if(actor.role!=="admin")throw fail(403,"Only Platform Admin can approve or reject requests");
-    const data=await body(req),requestId=requestDecision[1],decision=requestDecision[2];
-    if(decision==="approve"&&typeof data.password==="string"&&
-       (data.password.length<12||data.password.length>128))throw fail(400,"Temporary password must contain 12-128 characters");
-    return json(res,200,await transaction(async client=>{
-      const q=await client.query("SELECT * FROM s360_ambassador_requests WHERE id=$1 FOR UPDATE",[requestId]);
-      if(!q.rowCount)throw fail(404,"Request not found");
-      const request=q.rows[0];
-      if(request.state!=="pending")throw fail(409,"Request already reviewed");
-      let ambassadorId=request.ambassador_id,loginId=null,userId=null;
-      if(decision==="approve"&&request.request_type==="onboard"){
-        if(typeof data.password!=="string"||data.password.length<12||data.password.length>128)throw fail(400,"Admin must set a 12-128 character temporary password");
-        loginId="S360-"+randomBytes(10).toString("hex").toUpperCase();
-        const hash=await argon2.hash(data.password,{type:argon2.argon2id});
-        const user=await client.query(`INSERT INTO s360_users
-          (login,password_hash,role,display_name,must_change_password,temporary_password_expires_at)
-          VALUES($1,$2,'ambassador',$3,true,now()+interval '7 days') RETURNING id`,
-          [loginId.toLowerCase(),hash,request.display_name]);
-        userId=user.rows[0].id;
-        const created=await client.query(`INSERT INTO s360_ambassadors
-          (user_id,share_ambassador_id,employer,country,business_unit,brand,store,external_staff_id,manager_name,share_membership_id)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-          [userId,loginId,request.employer,request.country,request.business_unit,request.brand,request.store,request.external_staff_id,request.manager_name,request.share_membership_id]);
-        ambassadorId=created.rows[0].id;
-      }
-      if(decision==="approve"&&request.request_type==="offboard"){
-        const q=await client.query("SELECT user_id FROM s360_ambassadors WHERE id=$1",[request.ambassador_id]);
-        if(!q.rowCount)throw fail(404,"Ambassador not found");
-        userId=q.rows[0].user_id;
-        await client.query("UPDATE s360_users SET status='inactive',updated_at=now() WHERE id=$1",[userId]);
-        await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[userId]);
-      }
-      await client.query(`UPDATE s360_ambassador_requests
-        SET state=$1,decided_by=$2,decided_at=now(),ambassador_id=$3,decision_note=$4 WHERE id=$5`,
-        [decision==="approve"?"approved":"rejected",actor.id,ambassadorId,clean(data.decision_note,500)||null,requestId]);
-      await audit(client,actor,"ambassador.request."+decision,userId,{request_id:requestId,type:request.request_type,ambassador_id:ambassadorId});
-      return {ok:true,state:decision==="approve"?"approved":"rejected",ambassador_id:ambassadorId,share_ambassador_id:loginId};
-    }));
-  }
+  // Legacy nomination/approval endpoints are read-only after v0.14.6.
+  // Existing request history remains available, but new accounts use Programme Lead provisioning.
+  if((path==="/api/ambassador-requests"&&req.method!=="GET")||
+     (/^\\/api\\/ambassador-requests\\/[a-f0-9-]{36}\\/(approve|reject)$/.test(path)))
+    throw fail(410,"Approval queue retired. Programme Lead creates accounts directly.");
   if(path==="/api/ambassadors"&&req.method==="GET"){
     const ids=await visibleAmbassadorIds(pool,actor);
     const q=await pool.query(`SELECT a.*,u.display_name,u.login,u.status,u.must_change_password FROM s360_ambassadors a
