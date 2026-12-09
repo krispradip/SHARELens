@@ -17,6 +17,48 @@ export async function loadAmbassadorRequests(){
 }
 
 let preview=null,lifecycleNotice="",bulkNotice="";
+
+let handoverItems=[];
+export function renderUatRecoveryPanel(){
+ const safe=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
+ return '<section class="dashboard-card v12-management-panel" id="s360-uat-recovery-panel">'+
+ '<h3>Forgot Password — UAT Recovery Requests</h3>'+
+ '<p>Requests are generated automatically when an Ambassador selects Forgot Password. Programme Lead or Admin may reveal a temporary password once for secure handover. No passwords are manually set.</p>'+
+ '<button type="button" class="small-button" onclick="s360LoadUatRecovery()">Refresh Recovery Requests</button>'+
+ '<p id="s360-uat-recovery-status" role="status"></p>'+
+ '<div style="overflow-x:auto"><table class="s360-management-table"><thead><tr><th>Ambassador</th><th>Login ID</th><th>Requested</th><th>Action</th></tr></thead><tbody id="s360-uat-recovery-rows">'+
+ '<tr><td colspan="4">Loading requests...</td></tr></tbody></table></div></section>';
+}
+export async function loadUatRecovery(){
+ const status=document.getElementById("s360-uat-recovery-status"),rows=document.getElementById("s360-uat-recovery-rows");
+ if(!rows)return;
+ try{
+  const data=await apiRequest("/api/uat/password-handovers");handoverItems=data.items||[];
+  rows.replaceChildren();
+  if(!handoverItems.length){const tr=document.createElement("tr"),td=document.createElement("td");
+    td.colSpan=4;td.textContent="No outstanding password recovery requests.";tr.append(td);rows.append(tr);}
+  for(const item of handoverItems){
+   const tr=document.createElement("tr");
+   for(const value of [item.display_name,item.login,new Date(item.requested_at).toLocaleString()]){
+     const td=document.createElement("td");td.textContent=value||"";tr.append(td);}
+   const td=document.createElement("td"),button=document.createElement("button");
+   button.type="button";button.textContent="Reveal Once";button.onclick=()=>revealUatRecovery(item.id);td.append(button);tr.append(td);rows.append(tr);
+  }
+  if(status)status.textContent="";
+ }catch(e){if(status)status.textContent=e.message||"Unable to load recovery requests";}
+}
+export async function revealUatRecovery(id){
+ const item=handoverItems.find(x=>x.id===id);if(!item)return;
+ if(!confirm("Reveal this generated temporary password once? It will be removed from the recovery queue."))return;
+ const status=document.getElementById("s360-uat-recovery-status");
+ try{
+  const result=await apiRequest("/api/uat/password-handovers/"+encodeURIComponent(id)+"/reveal",{method:"POST"});
+  showUatCredentials([{email:result.email,login:result.login,password:result.temporary_password}]);
+  handoverItems=handoverItems.filter(x=>x.id!==id);
+  await loadUatRecovery();
+ }catch(e){if(status)status.textContent=e.message||"Unable to reveal recovery password";}
+}
+
 export const getLifecycleNotice=()=>lifecycleNotice;
 export const getBulkNotice=()=>bulkNotice;
 export {downloadOnboardingTemplate,downloadOnboardingXlsxTemplate};
