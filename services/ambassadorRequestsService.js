@@ -57,6 +57,17 @@ export async function previewAmbassadorBulk(event){
   if(button)button.disabled=!!preview.errors.length;
  }catch(e){if(status)status.textContent=e.message;}
 }
+export async function resetProgrammeAmbassadorPassword(){
+ const ambassadorId=document.querySelector('#s360-offboard-form [name="ambassador_id"]')?.value;
+ const status=document.getElementById("s360-lifecycle-message");
+ if(!ambassadorId){if(status)status.textContent="Select an Ambassador first.";return;}
+ if(!confirm("Generate a new temporary password and email it to the Ambassador?"))return;
+ try{
+  const result=await apiRequest("/api/users/reset-password",{method:"POST",body:{ambassador_id:ambassadorId}});
+  lifecycleNotice=result.email_status==="accepted"?"New temporary credentials accepted for email delivery; prior sessions revoked.":"Password reset failed.";
+  if(status)status.textContent=lifecycleNotice;
+ }catch(e){lifecycleNotice=e.message||"Reset failed";if(status)status.textContent=lifecycleNotice;}
+}
 export async function submitAmbassadorBulk(){
  const status=document.getElementById("s360-bulk-status"),button=document.getElementById("s360-bulk-submit");
  if(!preview||preview.errors.length)return;
