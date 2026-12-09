@@ -371,7 +371,7 @@ async function handler(req,res){
    if(!["admin","service"].includes(actor.role))throw fail(403,"Programme Lead or Admin required");
    if(!emailReady())throw fail(503,"Email service is not configured");
    const data=await body(req),row=await pool.query(`SELECT u.id,u.login,u.display_name,a.email_address FROM s360_users u
-      JOIN s360_ambassadors a ON a.user_id=u.id WHERE u.id=$1`,[data.user_id]);
+      JOIN s360_ambassadors a ON a.user_id=u.id WHERE u.id=$1 OR a.id=$1`,[data.user_id||data.ambassador_id]);
    if(!row.rowCount)throw fail(404,"Ambassador not found");
    const person=row.rows[0],password=tempPassword();
    if(!person.email_address)throw fail(400,"Ambassador email not registered");
