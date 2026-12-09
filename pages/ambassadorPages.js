@@ -1489,6 +1489,10 @@ export function renderServicePulseV012() {
         <span class="v12-evidence-label">Yes / No / N/A</span>
       </div>
 
+      <div class="v12-form-grid two">
+        <label><span>Assessed Store Name *</span><input id="sp-assessed-store" required maxlength="120" placeholder="Store being assessed"></label>
+        <label><span>Assessed Location / Mall *</span><input id="sp-assessed-location" required maxlength="120" placeholder="Actual assessment location"></label>
+      </div>
       <div class="v12-form-grid three">
         <label>
           <span>Employee / Cashier Name</span>
@@ -1552,6 +1556,10 @@ export function submitServicePulseFormV012() {
     answer: selectedValue(`sp-q-${index}`)
   }));
 
+  if (!fieldValue("sp-assessed-store") || !fieldValue("sp-assessed-location")) {
+    throw new Error("Enter the assessed store name and actual location.");
+  }
+
   if (!fieldValue("sp-employee")) {
     throw new Error("Enter the employee / cashier name.");
   }
@@ -1566,6 +1574,8 @@ export function submitServicePulseFormV012() {
 
   return createSubmission("service-pulse", {
     scenario: selectedServicePulseScenario,
+    assessedStore: fieldValue("sp-assessed-store"),
+    assessedLocation: fieldValue("sp-assessed-location"),
     employee: fieldValue("sp-employee"),
     counter: fieldValue("sp-counter"),
     visitDate: fieldValue("sp-date"),
