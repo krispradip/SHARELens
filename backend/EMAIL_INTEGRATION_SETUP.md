@@ -1,5 +1,20 @@
 # SHARE Service360 — v0.14.6 UAT, onboarding and notification setup
 
+## Temporary UAT-only one-time credential handover (before corporate email setup)
+
+If the Graph/Power Automate mail integration is not configured yet, set the following backend-only environment variable through EKS/Vault configuration:
+
+```
+S360_UAT_SHOW_TEMP_PASSWORD=true
+```
+
+When this flag is enabled AND `emailReady()` is false, a Programme Lead or Admin performing authorised Ambassador account creation/reset can see the randomly generated temporary password **once** immediately after successful creation or reset. A single onboarding shows one record, and bulk onboarding shows the generated IDs/passwords for each successfully created row. The UI provides Copy Credentials and Close & Clear; the display also clears automatically after two minutes. Do not share generated passwords in insecure channels.
+
+No plaintext temporary password is saved to PostgreSQL. The only persisted password value remains the Argon2id hash. This is an **explicit UAT-only exception**: API responses temporarily include the plaintext password for the privileged initiating user, so avoid exposing HTTP logs, tracing, proxy captures, browser console logs, and shared screenshots. Existing passwords cannot be retrieved; reset generates a new password.
+
+After mail is configured, remove `S360_UAT_SHOW_TEMP_PASSWORD` (or set it to `false`) and verify credential exposure no longer occurs. The code also suppresses exposure whenever an email provider is fully configured.
+
+
 Base: validated v0.14.5 personal main. This release implements Programme Lead-managed single and bulk Ambassador creation, offboarding, mandatory email, Employment Type (MAF/Tenant), generated S360 login credentials, email-based password reset, and actual assessed Service Pulse store/location.
 
 ## Data migration
