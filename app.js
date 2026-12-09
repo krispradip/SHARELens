@@ -65,7 +65,7 @@ import {
 import { getUserContext } from "./services/userContextService.js";
 import { canAccessRoute } from "./services/rolePolicy.js";
 import { isCorporateApiMode, apiLogin, apiLogout, apiChangePassword, clearApiSession } from "./services/apiAuthClient.js";
-import {loadAmbassadorRequests,submitAmbassadorRequest,decideAmbassadorRequest,clearAmbassadorRequests,getAmbassadorRequests,setOnboardingEmploymentType,previewAmbassadorBulk,submitAmbassadorBulk,downloadOnboardingTemplate} from "./services/ambassadorRequestsService.js";
+import {loadAmbassadorRequests,submitAmbassadorRequest,decideAmbassadorRequest,clearAmbassadorRequests,getAmbassadorRequests,setOnboardingEmploymentType,previewAmbassadorBulk,submitAmbassadorBulk,downloadOnboardingTemplate,downloadOnboardingXlsxTemplate} from "./services/ambassadorRequestsService.js";
 import {loadCoreData,refreshCoreData,resetCoreData,currentLeaderboard} from "./services/coreDataClient.js";
 import {renderAdminIntegrations,renderAdminAudit,loadAdminOperations,clearAdminOperations,testAdminIntegration,setAdminIntegration,saveManualRouting,saveScoringPolicy,selectIntegrationConfig,saveIntegrationConfig} from "./pages/adminOpsPage.js";
 import {renderLeaderboardPage,renderLeaderboardCard} from "./pages/leaderboardPage.js";
@@ -8386,6 +8386,7 @@ window.s360SetEmploymentType=setOnboardingEmploymentType;
 window.s360PreviewAmbassadorBulk=previewAmbassadorBulk;
 window.s360SubmitAmbassadorBulk=submitAmbassadorBulk;
 window.s360DownloadOnboardingTemplate=downloadOnboardingTemplate;
+window.s360DownloadOnboardingXlsxTemplate=downloadOnboardingXlsxTemplate;
 window.s360RefreshProgramme=async()=>{if(isCorporateApiMode&&authenticatedUser){await refreshCoreData(authenticatedUser);renderCurrentPage();}};
 window.s360DecideAmbassadorRequest=decideAmbassadorRequest;
 window.refreshAmbassadorRequests=()=>{if(window.s360RequestsLoaded)renderCurrentPage();};
