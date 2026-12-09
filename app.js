@@ -27,7 +27,7 @@ import {
   participateInCampaignFormV012,
   reactToBroadcastFormV012,
   initializeV12Motion
-} from "./pages/ambassadorPages.js?v=0.14.5-compact-header";
+} from "./pages/ambassadorPages.js?v=0.14.6-assessed-store";
 
 import {
   renderBULeadHomeV012,
