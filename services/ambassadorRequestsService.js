@@ -20,6 +20,40 @@ let preview=null,lifecycleNotice="",bulkNotice="";
 export const getLifecycleNotice=()=>lifecycleNotice;
 export const getBulkNotice=()=>bulkNotice;
 export {downloadOnboardingTemplate,downloadOnboardingXlsxTemplate};
+
+/** UAT-only: credentials exist in this DOM overlay once, never stored in app state or browser storage. */
+function showUatCredentials(records){
+ if(!records.length)return;
+ document.getElementById("s360-uat-credentials")?.remove();
+ const panel=document.createElement("section");
+ panel.id="s360-uat-credentials";
+ panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");
+ panel.setAttribute("aria-label","One-time UAT credentials");
+ Object.assign(panel.style,{position:"fixed",zIndex:"10000",inset:"12% 8%",background:"#fff",color:"#222",
+  padding:"24px",border:"2px solid #443465",borderRadius:"12px",boxShadow:"0 0 0 120vmax rgba(0,0,0,.55)",
+  overflow:"auto",maxWidth:"900px",margin:"auto"});
+ const title=document.createElement("h2");title.textContent="UAT Credentials — One-time Display";panel.append(title);
+ const notice=document.createElement("p");
+ notice.textContent="Email delivery is not configured. Copy these credentials securely now. Passwords cannot be viewed again after closing. Temporary passwords expire in 7 days and must be changed on first login.";
+ panel.append(notice);
+ const field=document.createElement("textarea");
+ field.readOnly=true;field.setAttribute("aria-label","Generated Ambassador login credentials");
+ field.value=["Email,SHARE Ambassador Login ID,Temporary Password",...records.map(x=>[x.email||"",x.login,x.password].map(v=>'"'+String(v).replaceAll('"','""')+'"').join(","))].join("\n");
+ Object.assign(field.style,{width:"100%",height:"180px",fontFamily:"monospace",padding:"12px",boxSizing:"border-box"});
+ panel.append(field);
+ const actions=document.createElement("div");Object.assign(actions.style,{display:"flex",gap:"12px",marginTop:"16px"});
+ const copy=document.createElement("button");copy.type="button";copy.textContent="Copy Credentials";
+ copy.className="primary-button";copy.onclick=async()=>{
+   try{await navigator.clipboard.writeText(field.value);copy.textContent="Copied";}
+   catch{field.focus();field.select();copy.textContent="Selected — copy with Ctrl+C";}
+ };
+ const close=document.createElement("button");close.type="button";close.textContent="Close & Clear";
+ close.onclick=()=>{field.value="";panel.remove();};
+ actions.append(copy,close);panel.append(actions);document.body.append(panel);copy.focus();
+ const expiry=setTimeout(()=>{field.value="";panel.remove();},120000);
+ close.addEventListener("click",()=>clearTimeout(expiry),{once:true});
+}
+
 export function setOnboardingEmploymentType(type){
  const form=document.getElementById("s360-lifecycle-onboard");if(!form)return;
  const tenant=type==="Tenant",bu=form.querySelector('[name="business_unit"]'),company=form.querySelector('[name="employer"]');
@@ -41,6 +75,7 @@ export async function submitAmbassadorRequest(event){
     lifecycleNotice="Account created: "+result.ambassador.share_ambassador_id+
       (result.email_status==="accepted"?". Invitation accepted for sending.":". WARNING: Invitation failed; reset password to resend.");
     if(status)status.textContent=lifecycleNotice;
+    if(result.temporary_password)showUatCredentials([{email:data.email_address,login:result.ambassador.share_ambassador_id,password:result.temporary_password}]);
   }
   form.reset();setOnboardingEmploymentType("MAF");await window.s360RefreshProgramme?.();
  }catch(e){lifecycleNotice=e.message||"Operation failed";if(status)status.textContent=lifecycleNotice;}
@@ -61,11 +96,12 @@ export async function resetProgrammeAmbassadorPassword(){
  const ambassadorId=document.querySelector('#s360-offboard-form [name="ambassador_id"]')?.value;
  const status=document.getElementById("s360-lifecycle-message");
  if(!ambassadorId){if(status)status.textContent="Select an Ambassador first.";return;}
- if(!confirm("Generate a new temporary password and email it to the Ambassador?"))return;
+ if(!confirm("Generate new temporary credentials? They will be emailed if delivery is configured, otherwise displayed once for UAT."))return;
  try{
   const result=await apiRequest("/api/users/reset-password",{method:"POST",body:{ambassador_id:ambassadorId}});
   lifecycleNotice=result.email_status==="accepted"?"New temporary credentials accepted for email delivery; prior sessions revoked.":"Password reset failed.";
   if(status)status.textContent=lifecycleNotice;
+  if(result.temporary_password)showUatCredentials([{email:"",login:result.login,password:result.temporary_password}]);
  }catch(e){lifecycleNotice=e.message||"Reset failed";if(status)status.textContent=lifecycleNotice;}
 }
 export async function submitAmbassadorBulk(){
@@ -76,9 +112,11 @@ export async function submitAmbassadorBulk(){
  try{
   const result=await apiRequest("/api/ambassadors/bulk",{method:"POST",body:{items:preview.items}});
   const failed=(result.results||[]).filter(x=>!x.ok||x.email_status==="failed");
+  const manual=(result.results||[]).filter(x=>x.ok&&x.temporary_password);
   bulkNotice=result.created+" account(s) created. "+(failed.length?
     failed.map(x=>"Row "+x.row+": "+(x.error||"Invitation failed")).join(" | "):"Invitations accepted for sending.");
   if(status)status.textContent=bulkNotice;
+  if(manual.length)showUatCredentials(manual.map(x=>({email:x.email,login:x.login,password:x.temporary_password})));
   preview=null;await window.s360RefreshProgramme?.();
  }catch(e){bulkNotice=e.message||"Bulk upload failed";if(status)status.textContent=bulkNotice;}
  finally{if(button)button.disabled=false;}
