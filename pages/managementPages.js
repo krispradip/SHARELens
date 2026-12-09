@@ -1353,7 +1353,7 @@ export function renderManagementLifecycleV012(programmeLead=false){
     <section class="dashboard-card v12-management-panel">
       <div class="v12-management-panel-head"><h2>BULK AMBASSADOR ONBOARDING</h2></div>
       <p>Use the same fields and dropdown values as individual onboarding. Supports CSV and Excel (.xlsx), up to 100 Ambassadors per upload. Tenant BU must be blank.</p>
-      <button type="button" class="small-button" onclick="s360DownloadOnboardingTemplate()">Download Excel-compatible CSV Template</button>
+      <button type="button" class="small-button" onclick="s360DownloadOnboardingXlsxTemplate()">Download Excel Template (.xlsx)</button> <button type="button" class="small-button" onclick="s360DownloadOnboardingTemplate()">Download CSV Template</button>
       <label class="s360-form-field" style="margin-top:12px">Select completed CSV or Excel file
         <input type="file" accept=".csv,.xlsx" onchange="s360PreviewAmbassadorBulk(event)">
       </label>
