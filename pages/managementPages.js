@@ -1306,63 +1306,75 @@ export function renderManagementAmbassadorsV012(
 
 
 export function renderManagementLifecycleV012(programmeLead=false){
-  const escape=value=>String(value??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
-  const requests=isCorporateApiMode?getAmbassadorRequests():[];
-  const people=isCorporateApiMode?scopedAmbassadors(programmeLead):[];
+  const esc=escapeHtml;
+  const people=scopedAmbassadors(programmeLead);
+  if(!programmeLead)return pageShell(false,"PEOPLE & AMBASSADORS","Ambassador Accounts",
+    "Programme Lead manages account onboarding and offboarding.",`
+      <section class="dashboard-card v12-management-panel">
+        <h3>BU Ambassador Directory</h3>
+        <p>Only the Programme Lead can create or offboard Ambassador accounts.</p>
+        <p>Ambassadors in your organisational scope: ${people.length}</p>
+      </section>`);
   const countries=["UAE","Saudi Arabia","Oman","Bahrain","Kuwait","Qatar","Egypt"];
-  const bus=["Shopping Malls","Carrefour","Entertainment","Lifestyle","Tenant"];
-  return pageShell(programmeLead,"PEOPLE & AMBASSADORS","Onboarding & Offboarding",
-    "Submit Ambassador nominations and offboarding requests. Only Platform Admin provisions or deactivates accounts.",`
-    <div class="v12-management-lifecycle-grid">
-      <section class="dashboard-card v12-management-panel">
-        <div class="v12-management-panel-head"><h2>REQUEST AMBASSADOR ONBOARDING</h2></div>
-        <p>No credentials are created at this stage. Platform Admin reviews your request and sets the temporary password.</p>
-        <form onsubmit="s360SubmitAmbassadorRequest(event)" class="s360-profile-grid" id="s360-lifecycle-onboard">
-          <input type="hidden" name="request_type" value="onboard">
-          <label class="s360-form-field">Full name<input name="display_name" required maxlength="120"></label>
-          <label class="s360-form-field">Country<select name="country" required>
-            <option value="">Select country</option>
-            ${countries.map(c=>`<option value="${escape(c)}">${escape(c)}</option>`).join("")}
-          </select></label>
-          <label class="s360-form-field">Business Unit<select name="business_unit" required>
-            <option value="">Select BU</option>
-            ${bus.map(c=>`<option value="${escape(c)}">${escape(c)}</option>`).join("")}
-          </select></label>
-          <label class="s360-form-field">Employer / Tenant<input name="employer" required maxlength="120"></label>
-          <label class="s360-form-field">Brand<input name="brand" required maxlength="120"></label>
-          <label class="s360-form-field">Store / Mall Location<input name="store" required maxlength="120"></label>
-          <label class="s360-form-field">Employer Staff ID (optional)<input name="external_staff_id" maxlength="120"></label>
-          <label class="s360-form-field">SHARE Programme Membership ID (optional)<input name="share_membership_id" maxlength="120" placeholder="Existing SHARE member ID"></label>
-          <label class="s360-form-field">Manager (optional)<input name="manager_name" maxlength="120"></label>
-          <label class="s360-form-field">Reason / Notes<textarea name="reason" maxlength="500" rows="2"></textarea></label>
-          <div class="s360-form-actions"><button class="primary-button s360-compact-button" type="submit">Submit Onboarding Request</button></div>
-        </form>
-      </section>
-      <section class="dashboard-card v12-management-panel">
-        <div class="v12-management-panel-head"><h2>REQUEST OFFBOARDING</h2></div>
-        <p>Admin approval is required. An approved offboarding request revokes access but retains the Ambassador's records and permanent ID.</p>
-        <form onsubmit="s360SubmitAmbassadorRequest(event)" class="s360-profile-grid">
-          <input type="hidden" name="request_type" value="offboard">
-          <label class="s360-form-field">Ambassador<select name="ambassador_id" required>
-            <option value="">Select Ambassador</option>
-            ${people.filter(p=>p.accountStatus!=="inactive").map(p=>`<option value="${escape(p.id)}">${escape(p.name)} · ${escape(p.staffId)} · ${escape(p.store)}</option>`).join("")}
-          </select></label>
-          <label class="s360-form-field">Offboarding reason<textarea name="reason" required maxlength="500" rows="2"></textarea></label>
-          <div class="s360-form-actions"><button class="primary-button s360-compact-button" type="submit">Submit Offboarding Request</button></div>
-        </form>
-      </section>
-    </div>
-    <p id="s360-lifecycle-message" role="status">${escape(getAmbassadorRequestError())}</p>
+  const bus=["Shopping Malls","Carrefour","Entertainment","Lifestyle"];
+  return pageShell(true,"PEOPLE & AMBASSADORS","Onboarding & Offboarding",
+    "Create and offboard Ambassador accounts directly. All new credentials are generated and sent to the registered email address.",`
     <section class="dashboard-card v12-management-panel">
-      <div class="v12-management-panel-head"><h2>ONBOARDING & OFFBOARDING REQUESTS</h2></div>
-      <div style="overflow-x:auto"><table class="s360-management-table">
-        <thead><tr><th>Type</th><th>Ambassador</th><th>Country / BU</th><th>Submitted by</th><th>Requested</th><th>Status</th></tr></thead>
-        <tbody>${requests.map(r=>`<tr><td>${escape(r.request_type)}</td>
-          <td>${escape(r.display_name||r.existing_ambassador_name||r.share_ambassador_id)}</td>
-          <td>${escape(r.country)} / ${escape(r.business_unit)}</td><td>${escape(r.requested_by_name)}</td>
-          <td>${escape(new Date(r.requested_at).toLocaleDateString())}</td><td>${escape(r.state)}</td></tr>`).join("")||'<tr><td colspan="6">No requests have been submitted yet.</td></tr>'}</tbody>
-      </table></div>
-    </section>`);
+      <div class="v12-management-panel-head"><h2>INDIVIDUAL AMBASSADOR ONBOARDING</h2></div>
+      <form onsubmit="s360SubmitAmbassadorRequest(event)" class="s360-profile-grid" id="s360-lifecycle-onboard">
+        <input type="hidden" name="request_type" value="onboard">
+        <label class="s360-form-field">Full Name *<input name="display_name" required maxlength="120"></label>
+        <label class="s360-form-field">Email Address *<input name="email_address" type="email" required maxlength="254" autocomplete="email"></label>
+        <label class="s360-form-field">Employment Type *
+          <select name="employment_type" required onchange="s360SetEmploymentType(this.value)">
+            <option value="MAF">MAF</option><option value="Tenant">Tenant</option>
+          </select>
+        </label>
+        <label class="s360-form-field">Country *
+          <select name="country" required><option value="">Select Country</option>
+          ${countries.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("")}</select>
+        </label>
+        <label class="s360-form-field">Business Unit (MAF only) *
+          <select name="business_unit" required><option value="">Select BU</option>
+          ${bus.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("")}</select>
+        </label>
+        <label class="s360-form-field" hidden>Tenant Company Name *
+          <input name="employer" value="MAF" maxlength="120">
+        </label>
+        <label class="s360-form-field">Brand *<input name="brand" required maxlength="120"></label>
+        <label class="s360-form-field">Store / Mall Location *<input name="store" required maxlength="120"></label>
+        <label class="s360-form-field">Employer Staff ID <input name="external_staff_id" maxlength="120"></label>
+        <label class="s360-form-field">SHARE Programme Membership ID <input name="share_membership_id" maxlength="120"></label>
+        <label class="s360-form-field">Manager Name <input name="manager_name" maxlength="120"></label>
+        <label class="s360-form-field">Reason / Notes <textarea name="reason" maxlength="500" rows="2"></textarea></label>
+        <div class="s360-form-actions"><button class="primary-button s360-compact-button" type="submit">Create Ambassador & Send Credentials</button></div>
+      </form>
+    </section>
+    <section class="dashboard-card v12-management-panel">
+      <div class="v12-management-panel-head"><h2>BULK AMBASSADOR ONBOARDING</h2></div>
+      <p>Use the same fields and dropdown values as individual onboarding. Supports CSV and Excel (.xlsx), up to 100 Ambassadors per upload. Tenant BU must be blank.</p>
+      <button type="button" class="small-button" onclick="s360DownloadOnboardingTemplate()">Download Excel-compatible CSV Template</button>
+      <label class="s360-form-field" style="margin-top:12px">Select completed CSV or Excel file
+        <input type="file" accept=".csv,.xlsx" onchange="s360PreviewAmbassadorBulk(event)">
+      </label>
+      <p id="s360-bulk-status" role="status"></p>
+      <button id="s360-bulk-submit" type="button" disabled class="primary-button s360-compact-button" onclick="s360SubmitAmbassadorBulk()">Create Accounts & Send Invitations</button>
+    </section>
+    <section class="dashboard-card v12-management-panel">
+      <div class="v12-management-panel-head"><h2>AMBASSADOR OFFBOARDING</h2></div>
+      <p>Deactivation immediately revokes access while retaining programme records.</p>
+      <form onsubmit="s360SubmitAmbassadorRequest(event)" class="s360-profile-grid">
+        <input type="hidden" name="request_type" value="offboard">
+        <label class="s360-form-field">Ambassador *
+          <select name="ambassador_id" required><option value="">Select Ambassador</option>
+          ${people.filter(p=>p.accountStatus!=="inactive").map(p=>`<option value="${esc(p.id)}">${esc(p.name)} · ${esc(p.staffId)} · ${esc(p.store)}</option>`).join("")}</select>
+        </label>
+        <label class="s360-form-field">Offboarding Reason *<textarea name="reason" required maxlength="500"></textarea></label>
+        <button type="submit" class="primary-button s360-compact-button">Offboard Ambassador</button>
+      </form>
+    </section>
+    <p id="s360-lifecycle-message" role="status"></p>
+  `);
 }
 
 function campaignComposer(
