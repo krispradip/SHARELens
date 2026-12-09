@@ -136,12 +136,15 @@ export async function loadCoreData(user){
   PROGRAMME_LEAD_DASHBOARD.servicePulseSummary.assessments=allPulseValues.length;
   // Compliant-store percentage applies only to stores with actual Service Pulse assessments.
   const stores=new Map();
-  for(const person of people){
-    const key=[person.country,person.business_unit,person.brand,person.store].join("|");
-    const scores=pulseByAmbassador.get(String(person.user_id))||[];
-    if(!scores.length)continue;
+  for(const item of core.submissions||[]){
+    if(item.type!=="service-pulse")continue;
+    const score=Number(item.data?.score);
+    const store=String(item.data?.assessedStore||"").trim().toLowerCase();
+    const location=String(item.data?.assessedLocation||"").trim().toLowerCase();
+    if(!store||!location||!Number.isFinite(score)||score<0||score>100)continue;
+    const key=store+"|"+location;
     if(!stores.has(key))stores.set(key,[]);
-    stores.get(key).push(...scores);
+    stores.get(key).push(score);
   }
   const scoredStores=[...stores.values()].map(mean).filter(x=>x!==null);
   PROGRAMME_LEAD_DASHBOARD.servicePulseSummary.compliantStores=scoredStores.length?
