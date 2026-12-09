@@ -18,7 +18,7 @@ import {
 
 import { getInteractionSnapshot } from "../services/interactionMetricsService.js";
 import {isCorporateApiMode} from "../services/apiAuthClient.js";
-import {getAmbassadorRequests,getAmbassadorRequestError} from "../services/ambassadorRequestsService.js";
+import {getAmbassadorRequests,getAmbassadorRequestError,getLifecycleNotice,getBulkNotice} from "../services/ambassadorRequestsService.js";
 import {getSubmissions} from "../services/submissionService.js";
 
 import {
@@ -1357,7 +1357,7 @@ export function renderManagementLifecycleV012(programmeLead=false){
       <label class="s360-form-field" style="margin-top:12px">Select completed CSV or Excel file
         <input type="file" accept=".csv,.xlsx" onchange="s360PreviewAmbassadorBulk(event)">
       </label>
-      <p id="s360-bulk-status" role="status"></p>
+      <p id="s360-bulk-status" role="status">${esc(getBulkNotice())}</p>
       <button id="s360-bulk-submit" type="button" disabled class="primary-button s360-compact-button" onclick="s360SubmitAmbassadorBulk()">Create Accounts & Send Invitations</button>
     </section>
     <section class="dashboard-card v12-management-panel">
@@ -1373,7 +1373,7 @@ export function renderManagementLifecycleV012(programmeLead=false){
         <button type="submit" class="primary-button s360-compact-button">Offboard Ambassador</button>
       </form>
     </section>
-    <p id="s360-lifecycle-message" role="status"></p>
+    <p id="s360-lifecycle-message" role="status">${esc(getLifecycleNotice())}</p>
   `);
 }
 
