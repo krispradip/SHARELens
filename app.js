@@ -65,7 +65,7 @@ import {
 import { getUserContext } from "./services/userContextService.js";
 import { canAccessRoute } from "./services/rolePolicy.js";
 import { isCorporateApiMode, apiLogin, apiLogout, apiChangePassword, clearApiSession } from "./services/apiAuthClient.js";
-import {loadAmbassadorRequests,submitAmbassadorRequest,decideAmbassadorRequest,clearAmbassadorRequests,getAmbassadorRequests,setOnboardingEmploymentType,previewAmbassadorBulk,submitAmbassadorBulk,downloadOnboardingTemplate,downloadOnboardingXlsxTemplate,resetProgrammeAmbassadorPassword} from "./services/ambassadorRequestsService.js";
+import {loadAmbassadorRequests,submitAmbassadorRequest,decideAmbassadorRequest,clearAmbassadorRequests,getAmbassadorRequests,setOnboardingEmploymentType,previewAmbassadorBulk,submitAmbassadorBulk,downloadOnboardingTemplate,downloadOnboardingXlsxTemplate,resetProgrammeAmbassadorPassword,loadUatRecovery,revealUatRecovery} from "./services/ambassadorRequestsService.js";
 import {loadCoreData,refreshCoreData,resetCoreData,currentLeaderboard} from "./services/coreDataClient.js";
 import {renderAdminIntegrations,renderAdminAudit,loadAdminOperations,clearAdminOperations,testAdminIntegration,setAdminIntegration,saveManualRouting,saveScoringPolicy,selectIntegrationConfig,saveIntegrationConfig} from "./pages/adminOpsPage.js";
 import {renderLeaderboardPage,renderLeaderboardCard} from "./pages/leaderboardPage.js";
@@ -7865,6 +7865,9 @@ function renderCurrentPage() {
     if(!window.s360AdminOpsLoaded){window.s360AdminOpsLoaded=true;loadAdminOperations();}
   }else{window.s360AdminOpsLoaded=false;}
 
+  if(isCorporateApiMode && (currentPage==="ambassador-management"||(currentRole==="service"&&["manager-onboarding","group-onboarding"].includes(currentPage)))){
+    queueMicrotask(()=>loadUatRecovery());
+  }
   if (isCorporateApiMode && currentPage==="ambassador-management") {
     if(!window.s360ManagementLoaded){window.s360ManagementLoaded=true;loadAmbassadorManagement();}
   } else {window.s360ManagementLoaded=false;}
@@ -8386,6 +8389,8 @@ window.s360SetEmploymentType=setOnboardingEmploymentType;
 window.s360PreviewAmbassadorBulk=previewAmbassadorBulk;
 window.s360SubmitAmbassadorBulk=submitAmbassadorBulk;
 window.s360ResetProgrammeAmbassadorPassword=resetProgrammeAmbassadorPassword;
+window.s360LoadUatRecovery=loadUatRecovery;
+window.s360RevealUatRecovery=revealUatRecovery;
 window.s360DownloadOnboardingTemplate=downloadOnboardingTemplate;
 window.s360DownloadOnboardingXlsxTemplate=downloadOnboardingXlsxTemplate;
 window.s360RefreshProgramme=async()=>{if(isCorporateApiMode&&authenticatedUser){await refreshCoreData(authenticatedUser);renderCurrentPage();}};
