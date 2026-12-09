@@ -167,8 +167,10 @@ async function transaction(run){
 
 async function provisionAmbassador(actor,data){
  if(!emailReady()&&!canExposeUatPassword())throw fail(503,"Email is not configured. Enable the temporary UAT credential handover explicitly.");
- const p=normalizeProfile(data),name=assertValue(data.display_name,"Full name"),loginId="S360-"+randomBytes(10).toString("hex").toUpperCase(),password=tempPassword();
+ const p=normalizeProfile(data),name=assertValue(data.display_name,"Full name"),password=tempPassword();
  const created=await transaction(async client=>{
+  const seq=await client.query("SELECT nextval(\'s360_ambassador_login_seq\') AS n");
+  const loginId="SA-"+String(seq.rows[0].n).padStart(6,"0");
   const check=await client.query("SELECT id FROM s360_ambassadors WHERE lower(email_address)=$1",[p.email_address]);
   if(check.rowCount)throw fail(409,"Email already registered");
   const hash=await argon2.hash(password,{type:argon2.argon2id});
@@ -179,10 +181,10 @@ async function provisionAmbassador(actor,data){
   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id,share_ambassador_id,email_address`,
   [uid,loginId,p.employer,p.business_unit,assertValue(data.brand,"Brand"),assertValue(data.store,"Store / Mall Location"),p.country,p.external_staff_id,p.manager_name,p.share_membership_id,p.email_address,p.employment_type]);
   await audit(client,actor,"ambassador.create",uid,{ambassadorId:loginId});
-  return {ambassador:a.rows[0],user_id:uid};
+  return {ambassador:a.rows[0],user_id:uid,loginId};
  });
  if(canExposeUatPassword())return {...created,email_status:"manual_uat",temporary_password:password};
- try{await sendWelcomeEmail({email:p.email_address,name,login:loginId,password});return {...created,email_status:"accepted"};}
+ try{await sendWelcomeEmail({email:p.email_address,name,login:created.loginId,password});return {...created,email_status:"accepted"};}
  catch(e){console.error("Ambassador invitation failed",{user_id:created.user_id});await audit(pool,actor,"ambassador.invitation-failed",created.user_id);return {...created,email_status:"failed",warning:"Account created, invitation failed. Reset password to resend."};}
 }
 
