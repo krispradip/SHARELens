@@ -101,7 +101,8 @@ const credentialKey=()=>{const key=process.env.S360_UAT_CREDENTIAL_KEY||"";
  return Buffer.from(key,"hex");
 };
 const encryptCredential=value=>{const iv=randomBytes(12),cipher=createCipheriv("aes-256-gcm",credentialKey(),iv);
- return Buffer.concat([iv,cipher.getAuthTag(),Buffer.concat([cipher.update(value,"utf8"),cipher.final()])]).toString("base64");};
+ const encrypted=Buffer.concat([cipher.update(value,"utf8"),cipher.final()]);
+ return Buffer.concat([iv,cipher.getAuthTag(),encrypted]).toString("base64");};
 const decryptCredential=value=>{const b=Buffer.from(value,"base64"),cipher=createDecipheriv("aes-256-gcm",credentialKey(),b.subarray(0,12));
  cipher.setAuthTag(b.subarray(12,28));return Buffer.concat([cipher.update(b.subarray(28)),cipher.final()]).toString("utf8");};
 
@@ -284,15 +285,13 @@ async function handler(req,res){
         catch(e){console.error("Recovery email failed",{user_id:user.id});}
       }
     }else if(canExposeUatPassword()&&user.role==="ambassador"){
-      const password=tempPassword(),encrypted=encryptCredential(password),hashed=await argon2.hash(password,{type:argon2.argon2id});
+      const password=tempPassword(),encrypted=encryptCredential(password);
       await transaction(async client=>{
         await client.query("SELECT id FROM s360_users WHERE id=$1 FOR UPDATE",[user.id]);
-        const pending=await client.query("SELECT 1 FROM s360_uat_credential_handover WHERE user_id=$1 AND requested_at>now()-interval '24 hours' LIMIT 1",[user.id]);
+        const pending=await client.query("SELECT 1 FROM s360_uat_credential_handover WHERE user_id=$1 AND viewed_at IS NULL AND expires_at>now() LIMIT 1",[user.id]);
         if(pending.rowCount)return;
-        await client.query("UPDATE s360_users SET password_hash=$1,must_change_password=true,temporary_password_expires_at=now()+interval '7 days',updated_at=now() WHERE id=$2",[hashed,user.id]);
-        await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[user.id]);
-        await client.query("DELETE FROM s360_password_reset_tokens WHERE user_id=$1",[user.id]);
-        await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,$2,now()+interval '7 days')",[user.id,encrypted]);
+        // Generate automatically but do not invalidate the account until a privileged operator reveals it.
+        await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,$2,now()+interval '24 hours')",[user.id,encrypted]);
         await audit(client,null,"ambassador.forgot-password.uat",user.id);
       });
     }
@@ -338,6 +337,10 @@ async function handler(req,res){
         WHERE h.id=$1 AND h.viewed_at IS NULL AND h.expires_at>now() FOR UPDATE OF h`,[id]);
       if(!q.rowCount)throw fail(410,"Already viewed or expired");
       const record=q.rows[0],password=decryptCredential(record.credential_encrypted);
+      const hash=await argon2.hash(password,{type:argon2.argon2id});
+      await client.query("UPDATE s360_users SET password_hash=$1,must_change_password=true,temporary_password_expires_at=now()+interval '7 days',updated_at=now() WHERE id=$2",[hash,record.user_id]);
+      await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[record.user_id]);
+      await client.query("DELETE FROM s360_password_reset_tokens WHERE user_id=$1",[record.user_id]);
       await client.query("UPDATE s360_uat_credential_handover SET viewed_at=now(),viewed_by=$1,credential_encrypted='' WHERE id=$2",[actor.id,id]);
       await audit(client,actor,"ambassador.uat-password-viewed",record.user_id);
       return {login:record.login,email:record.email_address,temporary_password:password};
