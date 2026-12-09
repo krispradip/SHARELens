@@ -246,6 +246,45 @@ async function handler(req,res){
     await pool.query("INSERT INTO s360_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '8 hours')",[sha(token),user.id]);
     return json(res,200,{token,expiresInSeconds:sessionHours*3600,user:{id:user.id,login:user.login,display_name:user.display_name,role:user.role,must_change_password:user.must_change_password}},{"set-cookie":cookieHeader(token,sessionHours*3600)});
   }
+  if(path==="/api/auth/forgot-password"&&req.method==="POST"){
+   const ip=req.socket.remoteAddress||"unknown",now=Date.now();
+   const current=passwordResetAttempts.get(ip)||{count:0,until:now+900000};
+   const state=current.until<now?{count:0,until:now+900000}:current;
+   if(state.count>=5)throw fail(429,"Too many requests. Try again later");
+   passwordResetAttempts.set(ip,{count:state.count+1,until:state.until});
+   const request=await body(req),identifier=clean(request.identifier,254).toLowerCase();
+   const response={ok:true,message:"If this account is registered, password reset instructions will be emailed."};
+   if(!identifier||!emailReady())return json(res,200,response);
+   const q=await pool.query(`SELECT u.id,u.display_name,a.email_address FROM s360_users u
+     JOIN s360_ambassadors a ON a.user_id=u.id
+     WHERE u.status='active' AND u.identity_provider='local'
+       AND (lower(u.login)=$1 OR lower(a.email_address)=$1) LIMIT 1`,[identifier]);
+   if(q.rowCount&&q.rows[0].email_address){
+     const user=q.rows[0],token=randomBytes(32).toString("base64url");
+     await pool.query("DELETE FROM s360_password_reset_tokens WHERE user_id=$1",[user.id]);
+     await pool.query("INSERT INTO s360_password_reset_tokens(user_id,token_hash,expires_at) VALUES($1,$2,now()+interval '30 minutes')",[user.id,sha(token)]);
+     try{await sendResetEmail({email:user.email_address,name:user.display_name,token});}
+     catch(e){console.error("Recovery mail provider failure",{user_id:user.id});}
+   }
+   return json(res,200,response);
+  }
+  if(path==="/api/auth/confirm-reset"&&req.method==="POST"){
+   const input=await body(req),token=clean(input.token,256),password=input.new_password;
+   if(!/^[A-Za-z0-9_-]{40,}$/.test(token)||typeof password!=="string"||password.length<12||password.length>128)
+     throw fail(400,"Invalid recovery token or new password");
+   await transaction(async client=>{
+     const row=await client.query(`SELECT t.user_id FROM s360_password_reset_tokens t
+       JOIN s360_users u ON u.id=t.user_id WHERE t.token_hash=$1 AND t.used_at IS NULL
+       AND t.expires_at>now() AND u.status='active' FOR UPDATE OF t`,[sha(token)]);
+     if(!row.rowCount)throw fail(400,"Reset link invalid or expired");
+     const uid=row.rows[0].user_id,hash=await argon2.hash(password,{type:argon2.argon2id});
+     await client.query("UPDATE s360_users SET password_hash=$1,must_change_password=false,temporary_password_expires_at=null,password_changed_at=now(),updated_at=now() WHERE id=$2",[hash,uid]);
+     await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[uid]);
+     await client.query("DELETE FROM s360_password_reset_tokens WHERE user_id=$1",[uid]);
+     await audit(client,null,"user.self-reset",uid);
+   });
+   return json(res,200,{ok:true});
+  }
   const actor=await actorFrom(req);
   if(path==="/api/auth/me"&&req.method==="GET")return json(res,200,{user:actor});
   if(path==="/api/auth/change-password"&&req.method==="POST"){
@@ -328,18 +367,22 @@ async function handler(req,res){
     return json(res,200,{ok:true});
   }
   if(path==="/api/users/reset-password"&&req.method==="POST"){
-    if(actor.role!=="admin")throw fail(403,"Permission denied");
-    const data=await body(req);
-    if(typeof data.password!=="string"||data.password.length<12)throw fail(400,"Password must have at least 12 characters");
-    const row=await pool.query("SELECT id FROM s360_users WHERE id=$1",[data.user_id]);
-    if(!row.rowCount)throw fail(404,"User not found");
-    await transaction(async client=>{
-      const hashed=await argon2.hash(data.password,{type:argon2.argon2id});
-      await client.query("UPDATE s360_users SET password_hash=$1,must_change_password=true,temporary_password_expires_at=now()+interval '7 days',updated_at=now() WHERE id=$2",[hashed,data.user_id]);
-      await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[data.user_id]);
-      await audit(client,actor,"user.password-reset",data.user_id);
-    });
-    return json(res,200,{ok:true});
+   if(!["admin","service"].includes(actor.role))throw fail(403,"Programme Lead or Admin required");
+   if(!emailReady())throw fail(503,"Email service is not configured");
+   const data=await body(req),row=await pool.query(`SELECT u.id,u.login,u.display_name,a.email_address FROM s360_users u
+      JOIN s360_ambassadors a ON a.user_id=u.id WHERE u.id=$1`,[data.user_id]);
+   if(!row.rowCount)throw fail(404,"Ambassador not found");
+   const person=row.rows[0],password=tempPassword();
+   if(!person.email_address)throw fail(400,"Ambassador email not registered");
+   await transaction(async client=>{
+      const hash=await argon2.hash(password,{type:argon2.argon2id});
+      await client.query("UPDATE s360_users SET password_hash=$1,must_change_password=true,temporary_password_expires_at=now()+interval '7 days',updated_at=now() WHERE id=$2",[hash,person.id]);
+      await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[person.id]);
+      await client.query("DELETE FROM s360_password_reset_tokens WHERE user_id=$1",[person.id]);
+      await audit(client,actor,"user.password-reset",person.id);
+   });
+   try{await sendWelcomeEmail({email:person.email_address,name:person.display_name,login:person.login,password});return json(res,200,{ok:true,email_status:"accepted"});}
+   catch(e){return json(res,503,{error:"Password reset saved, but notification failed. Retry password reset."});}
   }
   // Submission identity and scope are derived from the server session, never browser form metadata.
   const fileMatch=/^\/api\/submissions\/([a-f0-9-]{36})\/files(?:\/([a-f0-9-]{36}))?$/.exec(path);
@@ -578,16 +621,16 @@ async function handler(req,res){
       return json(res,200,{ambassador});
     }
     if(req.method==="PATCH"&&!action){
-      if(actor.role!=="admin")throw fail(403,"Only Platform Admin can change Ambassador accounts");
+      if(!["admin","service"].includes(actor.role))throw fail(403,"Programme Lead or Admin required");
       const input=await body(req);
       const updatedProfile=normalizeProfile({...ambassador,...input});
       if(!["admin","service"].includes(actor.role)&&!matchesScope(scopes,updatedProfile))throw fail(403,"Cannot transfer an Ambassador outside your authorised scope");
       const name=assertValue(input.display_name||ambassador.display_name,"display_name");
       await transaction(async client=>{
         await client.query(`UPDATE s360_ambassadors SET employer=$1,business_unit=$2,brand=$3,store=$4,country=$5,
-          external_staff_id=$6,manager_name=$7,share_membership_id=$8,updated_at=now() WHERE id=$9`,
+          external_staff_id=$6,manager_name=$7,share_membership_id=$8,email_address=$10,employment_type=$11,updated_at=now() WHERE id=$9`,
           [updatedProfile.employer,updatedProfile.business_unit,updatedProfile.brand,updatedProfile.store,updatedProfile.country,
-          updatedProfile.external_staff_id,updatedProfile.manager_name,updatedProfile.share_membership_id,id]);
+          updatedProfile.external_staff_id,updatedProfile.manager_name,updatedProfile.share_membership_id,id,updatedProfile.email_address,updatedProfile.employment_type]);
         await client.query("UPDATE s360_users SET display_name=$1,updated_at=now() WHERE id=$2",[name,ambassador.user_id]);
         await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[ambassador.user_id]);
         await audit(client,actor,"ambassador.update",ambassador.user_id,{ambassadorId:id,from:{country:ambassador.country,business_unit:ambassador.business_unit,brand:ambassador.brand,store:ambassador.store},to:updatedProfile});
@@ -595,7 +638,7 @@ async function handler(req,res){
       return json(res,200,{ok:true});
     }
     if(req.method==="POST"&&action){
-      if(actor.role!=="admin")throw fail(403,"Only Platform Admin can change Ambassador accounts");
+      if(!["admin","service"].includes(actor.role))throw fail(403,"Programme Lead or Admin required");
       await transaction(async client=>{
         await client.query("UPDATE s360_users SET status=$1,updated_at=now() WHERE id=$2",[action==="activate"?"active":"inactive",ambassador.user_id]);
         await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[ambassador.user_id]);
