@@ -515,7 +515,8 @@ async function handler(req,res){
   // Legacy nomination/approval endpoints are read-only after v0.14.6.
   // Existing request history remains available, but new accounts use Programme Lead provisioning.
   if((path==="/api/ambassador-requests"&&req.method!=="GET")||
-     (/^\\/api\\/ambassador-requests\\/[a-f0-9-]{36}\\/(approve|reject)$/.test(path)))
+     (path.startsWith("/api/ambassador-requests/")&&
+       (path.endsWith("/approve")||path.endsWith("/reject"))))
     throw fail(410,"Approval queue retired. Programme Lead creates accounts directly.");
   if(path==="/api/ambassadors"&&req.method==="GET"){
     const ids=await visibleAmbassadorIds(pool,actor);
