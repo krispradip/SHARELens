@@ -2,7 +2,7 @@ import {readFile} from "node:fs/promises";
 import {resolve, extname} from "node:path";
 import {fileURLToPath} from "node:url";
 import http from "node:http";
-import {randomBytes, createHash, timingSafeEqual, createCipheriv, createDecipheriv} from "node:crypto";
+import {randomBytes, createHash, timingSafeEqual} from "node:crypto";
 import argon2 from "argon2";
 import pg from "pg";
 import {handleCore,visibleAmbassadorIds} from "./core.js";
@@ -94,18 +94,8 @@ const emailRE=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const countries=["UAE","Saudi Arabia","Oman","Bahrain","Kuwait","Qatar","Egypt"];
 const mafBUs=["Shopping Malls","Carrefour","Entertainment","Lifestyle"];
 const tempPassword=()=>randomBytes(24).toString("base64url");
-// Explicit, temporary UAT override. Disable after Graph/Power Automate is configured.
-const canExposeUatPassword=()=>process.env.S360_UAT_SHOW_TEMP_PASSWORD==="true" && !emailReady();
-const credentialKey=()=>{const key=process.env.S360_UAT_CREDENTIAL_KEY||"";
- if(!/^[a-fA-F0-9]{64}$/.test(key))throw fail(503,"UAT credential encryption key unavailable");
- return Buffer.from(key,"hex");
-};
-const encryptCredential=value=>{const iv=randomBytes(12),cipher=createCipheriv("aes-256-gcm",credentialKey(),iv);
- const encrypted=Buffer.concat([cipher.update(value,"utf8"),cipher.final()]);
- return Buffer.concat([iv,cipher.getAuthTag(),encrypted]).toString("base64");};
-const decryptCredential=value=>{const b=Buffer.from(value,"base64"),cipher=createDecipheriv("aes-256-gcm",credentialKey(),b.subarray(0,12));
- cipher.setAuthTag(b.subarray(12,28));return Buffer.concat([cipher.update(b.subarray(28)),cipher.final()]).toString("utf8");};
-
+// Use automatic one-time handover when mail is not configured; no UAT feature toggle.
+const canExposeUatPassword=()=>!emailReady();
 const normalizeProfile=input=>{
  const email_address=assertValue(input.email_address,"Email address").toLowerCase(),employment_type=assertValue(input.employment_type,"Employment type"),country=assertValue(input.country,"Country");
  if(email_address.length>254||!emailRE.test(email_address))throw fail(400,"Enter a valid email");
@@ -167,7 +157,7 @@ async function transaction(run){
 }
 
 async function provisionAmbassador(actor,data){
- if(!emailReady()&&!canExposeUatPassword())throw fail(503,"Email is not configured. Enable the temporary UAT credential handover explicitly.");
+
  const p=normalizeProfile(data),name=assertValue(data.display_name,"Full name"),password=tempPassword();
  const created=await transaction(async client=>{
   const seq=await client.query("SELECT nextval(\'s360_ambassador_login_seq\') AS n");
@@ -285,13 +275,13 @@ async function handler(req,res){
         catch(e){console.error("Recovery email failed",{user_id:user.id});}
       }
     }else if(canExposeUatPassword()&&user.role==="ambassador"){
-      const password=tempPassword(),encrypted=encryptCredential(password);
+      
       await transaction(async client=>{
         await client.query("SELECT id FROM s360_users WHERE id=$1 FOR UPDATE",[user.id]);
         const pending=await client.query("SELECT 1 FROM s360_uat_credential_handover WHERE user_id=$1 AND viewed_at IS NULL AND expires_at>now() LIMIT 1",[user.id]);
         if(pending.rowCount)return;
-        // Generate automatically but do not invalidate the account until a privileged operator reveals it.
-        await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,$2,now()+interval '24 hours')",[user.id,encrypted]);
+        // Automatically queue recovery without invalidating the account before a credential is handed over.
+        await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,'',now()+interval '24 hours')",[user.id]);
         await audit(client,null,"ambassador.forgot-password.uat",user.id);
       });
     }
@@ -336,7 +326,7 @@ async function handler(req,res){
         LEFT JOIN s360_ambassadors a ON a.user_id=u.id
         WHERE h.id=$1 AND h.viewed_at IS NULL AND h.expires_at>now() FOR UPDATE OF h`,[id]);
       if(!q.rowCount)throw fail(410,"Already viewed or expired");
-      const record=q.rows[0],password=decryptCredential(record.credential_encrypted);
+      const record=q.rows[0],password=tempPassword();
       const hash=await argon2.hash(password,{type:argon2.argon2id});
       await client.query("UPDATE s360_users SET password_hash=$1,must_change_password=true,temporary_password_expires_at=now()+interval '7 days',updated_at=now() WHERE id=$2",[hash,record.user_id]);
       await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[record.user_id]);
@@ -429,7 +419,7 @@ async function handler(req,res){
   }
   if(path==="/api/users/reset-password"&&req.method==="POST"){
    if(!["admin","service"].includes(actor.role))throw fail(403,"Programme Lead or Admin required");
-   if(!emailReady()&&!canExposeUatPassword())throw fail(503,"Email unavailable; temporary UAT handover not enabled");
+
    const data=await body(req),row=await pool.query(`SELECT u.id,u.login,u.display_name,a.email_address FROM s360_users u
       JOIN s360_ambassadors a ON a.user_id=u.id WHERE u.id=$1 OR a.id=$1`,[data.user_id||data.ambassador_id]);
    if(!row.rowCount)throw fail(404,"Ambassador not found");
