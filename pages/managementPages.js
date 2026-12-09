@@ -1363,14 +1363,14 @@ export function renderManagementLifecycleV012(programmeLead=false){
     <section class="dashboard-card v12-management-panel">
       <div class="v12-management-panel-head"><h2>AMBASSADOR OFFBOARDING</h2></div>
       <p>Deactivation immediately revokes access while retaining programme records.</p>
-      <form onsubmit="s360SubmitAmbassadorRequest(event)" class="s360-profile-grid">
+      <form id="s360-offboard-form" onsubmit="s360SubmitAmbassadorRequest(event)" class="s360-profile-grid">
         <input type="hidden" name="request_type" value="offboard">
         <label class="s360-form-field">Ambassador *
           <select name="ambassador_id" required><option value="">Select Ambassador</option>
           ${people.filter(p=>p.accountStatus!=="inactive").map(p=>`<option value="${esc(p.id)}">${esc(p.name)} · ${esc(p.staffId)} · ${esc(p.store)}</option>`).join("")}</select>
         </label>
         <label class="s360-form-field">Offboarding Reason *<textarea name="reason" required maxlength="500"></textarea></label>
-        <button type="submit" class="primary-button s360-compact-button">Offboard Ambassador</button>
+        <div class="s360-form-actions"><button type="button" class="small-button" onclick="s360ResetProgrammeAmbassadorPassword()">Generate & Email Password Reset</button> <button type="submit" class="primary-button s360-compact-button">Offboard Ambassador</button></div>
       </form>
     </section>
     <p id="s360-lifecycle-message" role="status">${esc(getLifecycleNotice())}</p>
