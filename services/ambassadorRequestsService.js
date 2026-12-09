@@ -16,7 +16,9 @@ export async function loadAmbassadorRequests(){
   window.refreshAmbassadorRequests?.();
 }
 
-let preview=null;
+let preview=null,lifecycleNotice="",bulkNotice="";
+export const getLifecycleNotice=()=>lifecycleNotice;
+export const getBulkNotice=()=>bulkNotice;
 export {downloadOnboardingTemplate,downloadOnboardingXlsxTemplate};
 export function setOnboardingEmploymentType(type){
  const form=document.getElementById("s360-lifecycle-onboard");if(!form)return;
@@ -32,15 +34,16 @@ export async function submitAmbassadorRequest(event){
   if(data.request_type==="offboard"){
     if(!confirm("Deactivate Ambassador and revoke active sessions? Historical records are retained."))return;
     await apiRequest("/api/ambassadors/"+encodeURIComponent(data.ambassador_id)+"/deactivate",{method:"POST"});
-    if(status)status.textContent="Ambassador offboarded; history retained.";
+    lifecycleNotice="Ambassador offboarded; history retained.";if(status)status.textContent=lifecycleNotice;
   }else{
     if(data.employment_type==="Tenant")data.business_unit="";
     const result=await apiRequest("/api/ambassadors",{method:"POST",body:data});
-    if(status)status.textContent="Account created: "+result.ambassador.share_ambassador_id+
+    lifecycleNotice="Account created: "+result.ambassador.share_ambassador_id+
       (result.email_status==="accepted"?". Invitation accepted for sending.":". WARNING: Invitation failed; reset password to resend.");
+    if(status)status.textContent=lifecycleNotice;
   }
   form.reset();setOnboardingEmploymentType("MAF");await window.s360RefreshProgramme?.();
- }catch(e){if(status)status.textContent=e.message||"Operation failed";}
+ }catch(e){lifecycleNotice=e.message||"Operation failed";if(status)status.textContent=lifecycleNotice;}
  finally{if(button)button.disabled=false;}
 }
 export async function previewAmbassadorBulk(event){
@@ -62,10 +65,11 @@ export async function submitAmbassadorBulk(){
  try{
   const result=await apiRequest("/api/ambassadors/bulk",{method:"POST",body:{items:preview.items}});
   const failed=(result.results||[]).filter(x=>!x.ok||x.email_status==="failed");
-  if(status)status.textContent=result.created+" account(s) created. "+(failed.length?
+  bulkNotice=result.created+" account(s) created. "+(failed.length?
     failed.map(x=>"Row "+x.row+": "+(x.error||"Invitation failed")).join(" | "):"Invitations accepted for sending.");
+  if(status)status.textContent=bulkNotice;
   preview=null;await window.s360RefreshProgramme?.();
- }catch(e){if(status)status.textContent=e.message||"Bulk upload failed";}
+ }catch(e){bulkNotice=e.message||"Bulk upload failed";if(status)status.textContent=bulkNotice;}
  finally{if(button)button.disabled=false;}
 }
 export async function decideAmbassadorRequest(id,decision){
