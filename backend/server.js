@@ -255,8 +255,9 @@ async function handler(req,res){
    const request=await body(req),identifier=clean(request.identifier,254).toLowerCase();
    const response={ok:true,message:"If this account is registered, password reset instructions will be emailed."};
    if(!identifier||!emailReady())return json(res,200,response);
-   const q=await pool.query(`SELECT u.id,u.display_name,a.email_address FROM s360_users u
-     JOIN s360_ambassadors a ON a.user_id=u.id
+   const q=await pool.query(`SELECT u.id,u.display_name,
+        COALESCE(a.email_address, CASE WHEN position('@' in u.login)>0 THEN u.login ELSE NULL END) AS email_address
+        FROM s360_users u LEFT JOIN s360_ambassadors a ON a.user_id=u.id
      WHERE u.status='active' AND u.identity_provider='local'
        AND (lower(u.login)=$1 OR lower(a.email_address)=$1) LIMIT 1`,[identifier]);
    if(q.rowCount&&q.rows[0].email_address){
