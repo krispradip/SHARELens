@@ -1,5 +1,5 @@
 import {apiRequest} from "../services/apiAuthClient.js";
-import {getAmbassadorRequests,getAmbassadorRequestError} from "../services/ambassadorRequestsService.js";
+import {getAmbassadorRequests,getAmbassadorRequestError,renderUatRecoveryPanel} from "../services/ambassadorRequestsService.js";
 
 let ambassadors=[];
 let loading=false;
@@ -12,6 +12,7 @@ export function renderAmbassadorManagementPage(){
   return `<section class="page-heading"><span class="section-label">PROGRAMME OPERATIONS</span>
     <h1>Ambassador Management</h1>
     <p>Add, activate and deactivate SHARE Ambassadors. Existing history is retained.</p></section>
+    ${renderUatRecoveryPanel()}
     <section class="dashboard-card" style="margin-bottom:18px">
       <p><strong>Programme Lead owns Ambassador onboarding and offboarding.</strong> Use this view for exceptional account assistance and password resets.</p>
     </section>
