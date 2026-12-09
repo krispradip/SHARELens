@@ -73,7 +73,7 @@ export async function submitAmbassadorRequest(event){
     if(data.employment_type==="Tenant")data.business_unit="";
     const result=await apiRequest("/api/ambassadors",{method:"POST",body:data});
     lifecycleNotice="Account created: "+result.ambassador.share_ambassador_id+
-      (result.email_status==="accepted"?". Invitation accepted for sending.":". WARNING: Invitation failed; reset password to resend.");
+      (result.email_status==="accepted"?". Invitation accepted for sending.":result.email_status==="manual_uat"?". UAT credentials displayed once for secure handover.":". WARNING: Invitation failed; reset password to resend.");
     if(status)status.textContent=lifecycleNotice;
     if(result.temporary_password)showUatCredentials([{email:data.email_address,login:result.ambassador.share_ambassador_id,password:result.temporary_password}]);
   }
@@ -99,7 +99,7 @@ export async function resetProgrammeAmbassadorPassword(){
  if(!confirm("Generate new temporary credentials? They will be emailed if delivery is configured, otherwise displayed once for UAT."))return;
  try{
   const result=await apiRequest("/api/users/reset-password",{method:"POST",body:{ambassador_id:ambassadorId}});
-  lifecycleNotice=result.email_status==="accepted"?"New temporary credentials accepted for email delivery; prior sessions revoked.":"Password reset failed.";
+  lifecycleNotice=result.email_status==="accepted"?"New temporary credentials accepted for email delivery; prior sessions revoked.":result.email_status==="manual_uat"?"New temporary credentials displayed once for UAT; prior sessions revoked.":"Password reset failed.";
   if(status)status.textContent=lifecycleNotice;
   if(result.temporary_password)showUatCredentials([{email:"",login:result.login,password:result.temporary_password}]);
  }catch(e){lifecycleNotice=e.message||"Reset failed";if(status)status.textContent=lifecycleNotice;}
@@ -107,14 +107,14 @@ export async function resetProgrammeAmbassadorPassword(){
 export async function submitAmbassadorBulk(){
  const status=document.getElementById("s360-bulk-status"),button=document.getElementById("s360-bulk-submit");
  if(!preview||preview.errors.length)return;
- if(!confirm("Create "+preview.items.length+" Ambassador accounts and email invitations?"))return;
+ if(!confirm("Create "+preview.items.length+" Ambassador accounts? Invitations are emailed when configured; otherwise generated passwords are displayed once for UAT."))return;
  if(button)button.disabled=true;
  try{
   const result=await apiRequest("/api/ambassadors/bulk",{method:"POST",body:{items:preview.items}});
   const failed=(result.results||[]).filter(x=>!x.ok||x.email_status==="failed");
   const manual=(result.results||[]).filter(x=>x.ok&&x.temporary_password);
   bulkNotice=result.created+" account(s) created. "+(failed.length?
-    failed.map(x=>"Row "+x.row+": "+(x.error||"Invitation failed")).join(" | "):"Invitations accepted for sending.");
+    failed.map(x=>"Row "+x.row+": "+(x.error||"Invitation failed")).join(" | "):manual.length?"UAT credentials displayed once for secure handover.":"Invitations accepted for sending.");
   if(status)status.textContent=bulkNotice;
   if(manual.length)showUatCredentials(manual.map(x=>({email:x.email,login:x.login,password:x.temporary_password})));
   preview=null;await window.s360RefreshProgramme?.();
