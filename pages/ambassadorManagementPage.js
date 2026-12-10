@@ -81,11 +81,16 @@ export function toggleTenantName(){
   if(input)input.placeholder=isTenant?"Enter tenant company name":"Employer name";
 }
 export async function resetAmbassadorPassword(userId){
- if(!confirm("Generate a new temporary password and email it to the registered Ambassador?"))return;
+ if(!confirm("Request temporary password reset for this Ambassador?"))return;
  try{
   const result=await apiRequest("/api/users/reset-password",{method:"POST",body:{user_id:userId}});
-  alert(result.email_status==="accepted"?
-    "New temporary credentials accepted for email delivery. Existing sessions revoked.":
-    "Password reset failed to send. Please retry.");
+  if(result.email_status==="queued_uat"){
+    alert("Password reset queued. Use Forgot Password — UAT Recovery Requests above, then Reveal Once to generate and securely share the temporary password. The existing password remains active until reveal.");
+    await window.s360LoadUatRecovery?.();
+  }else if(result.email_status==="accepted"){
+    alert("New temporary credentials accepted for email delivery. Existing sessions revoked.");
+  }else{
+    alert("Password reset could not be completed.");
+  }
  }catch(error){alert(error.message||"Password reset failed");}
 }
