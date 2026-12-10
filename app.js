@@ -73,6 +73,7 @@ import {apiRequest} from "./services/apiAuthClient.js";
 import {renderAmbassadorManagementPage,loadAmbassadorManagement,createAmbassadorFromForm,changeAmbassadorStatus,editAmbassador,resetAmbassadorManagement,toggleTenantName,resetAmbassadorPassword,setAmbassadorStatusFilter} from "./pages/ambassadorManagementPage.js";
 import {renderUserManagementPage,loadUserManagement,createLeadAccount,resetLeadPassword,editLeadUser,clearUserManagement,toggleLeadRoleFields} from "./pages/userManagementPage.js";
 import { getAmbassadorScoreSnapshotV012 } from "./services/ambassadorScoreService.js";
+import {loadRoleProfiles,renderRolesPage,changeRoleBase,createRole,editRole} from "./services/roleManagementService.js";
 
 const app = document.getElementById("app");
 
@@ -7806,12 +7807,8 @@ function renderCurrentPage() {
             "Manage Staff ID, Microsoft SSO and organisational scope."
           ),
 
-      roles:
-        () =>
-          genericRolePage(
-            "IDENTITY & ACCESS",
-            "Roles & Permissions",
-            "Configure role-based access."
+      roles: () => isCorporateApiMode ? renderRolesPage() : genericRolePage(
+            "IDENTITY & ACCESS","Roles & Permissions","Configure role-based access."
           ),
 
       identity:
@@ -7878,6 +7875,9 @@ function renderCurrentPage() {
     if(!window.s360UsersLoaded){window.s360UsersLoaded=true;loadUserManagement();}
   } else {window.s360UsersLoaded=false;}
 
+  if(isCorporateApiMode && ["roles","users-access","ambassador-management","group-onboarding"].includes(currentPage)){
+    if(!window.s360RoleProfilesLoaded){window.s360RoleProfilesLoaded=true;loadRoleProfiles();}
+  }else{window.s360RoleProfilesLoaded=false;}
   if (
     currentRole === "ambassador"
   ) {
@@ -8368,7 +8368,7 @@ function initializePasswordRecovery(){
       form.reset();location.hash="";status.textContent="Password updated. Select Back to Sign In.";
     }else{
       await apiRequest("/api/auth/forgot-password",{method:"POST",body:{identifier:data.identifier}});
-      form.reset();status.textContent="If the account is registered, a reset email will be sent.";
+      form.reset();status.textContent="If the account is registered, Admin or Programme Lead can reveal a temporary password and share it securely.";
     }
    }catch(e){status.textContent=e.message||"Unable to process recovery request";}
    finally{button.disabled=false;}
@@ -8403,6 +8403,11 @@ window.s360EditAmbassador=editAmbassador;
 window.s360SetAmbassadorStatusFilter=setAmbassadorStatusFilter;
 window.s360ToggleTenantName=toggleTenantName;
 window.s360ResetAmbassadorPassword=resetAmbassadorPassword;
+window.s360RoleDefinitionsLoaded=()=>{if(["roles","users-access","ambassador-management","group-onboarding"].includes(currentPage))renderCurrentPage();};
+window.s360RolesPageRefresh=()=>{if(currentPage==="roles")renderCurrentPage();};
+window.s360RoleBaseChanged=changeRoleBase;
+window.s360CreateRole=createRole;
+window.s360EditRole=editRole;
 window.s360EditLead=editLeadUser;
 window.createLeadAccount=createLeadAccount;
 window.s360LeadRoleChanged=toggleLeadRoleFields;
