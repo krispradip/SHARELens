@@ -12,8 +12,25 @@ export const ROLE_ROUTES = Object.freeze({
   service: Object.freeze(["home","group-performance","group-attention","group-leaderboard","service-pulse","audit","group-training","group-gaps","group-knowledge","group-ambassadors","ambassador-management","group-onboarding","group-acquisition","group-communications","group-hub","group-recognition","group-actions"]),
   admin: Object.freeze(["home","integrations","knowledge-sources","users-access","ambassador-management","roles","identity","frameworks","notifications","engagement-leaderboard","audit-log"])
 });
-export function canAccessRoute(role, page) {
-  return typeof page === "string" &&
-    Object.hasOwn(ROLE_ROUTES, role) &&
-    ROLE_ROUTES[role].includes(page);
+let activeProfile=null;
+export function setActiveRoleProfile(user){
+ activeProfile=user?.role_profile_system===false&&Array.isArray(user.permissions)
+   ?{role:user.role,permissions:new Set(user.permissions)}:null;
+}
+function requiredRoutePermission(page){
+ if(page==="roles")return "manage_roles";
+ if(page==="users-access")return "manage_users";
+ if(["ambassador-management","group-onboarding"].includes(page))return "manage_ambassadors";
+ if(["group-communications","manager-communications"].includes(page))return "manage_campaigns";
+ if(["group-training","group-gaps","group-actions"].includes(page))return "manage_training";
+ if(["integrations","identity","notifications"].includes(page))return "manage_integrations";
+ if(["frameworks"].includes(page))return "manage_scoring";
+ if(["service-pulse","feedback","suggestions","manual-transaction","share-wall"].includes(page))return "submit_forms";
+ if(page==="reports"||page.includes("performance")||page.includes("leaderboard")||page.includes("audit")||page.includes("acquisition")||page.includes("attention"))return "view_reports";
+ return "read";
+}
+export function canAccessRoute(role,page){
+ if(typeof page!=="string"||!Object.hasOwn(ROLE_ROUTES,role)||!ROLE_ROUTES[role].includes(page))return false;
+ if(!activeProfile||activeProfile.role!==role)return true;
+ return activeProfile.permissions.has(requiredRoutePermission(page));
 }
