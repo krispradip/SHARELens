@@ -343,7 +343,7 @@ async function handler(req,res){
     const q=await pool.query(`SELECT h.id,h.requested_at,h.expires_at,u.display_name,u.login,a.email_address
       FROM s360_uat_credential_handover h JOIN s360_users u ON u.id=h.user_id
       LEFT JOIN s360_ambassadors a ON a.user_id=u.id
-      WHERE h.viewed_at IS NULL AND h.expires_at>now() ORDER BY h.requested_at DESC LIMIT 100`);
+      WHERE h.viewed_at IS NULL AND h.expires_at>now() AND ($1='admin' OR u.role='ambassador') ORDER BY h.requested_at DESC LIMIT 100`,[actor.role]);
     return json(res,200,{items:q.rows});
   }
   if(path.startsWith("/api/uat/password-handovers/")&&path.endsWith("/reveal")&&req.method==="POST"){
@@ -352,12 +352,14 @@ async function handler(req,res){
     const id=path.split("/")[4];
     if(!/^[a-f0-9-]{36}$/.test(id))throw fail(400,"Invalid recovery reference");
     const result=await transaction(async client=>{
-      const q=await client.query(`SELECT h.id,h.user_id,h.credential_encrypted,u.login,a.email_address
+      const q=await client.query(`SELECT h.id,h.user_id,h.credential_encrypted,u.login,u.role,a.email_address
         FROM s360_uat_credential_handover h JOIN s360_users u ON u.id=h.user_id
         LEFT JOIN s360_ambassadors a ON a.user_id=u.id
         WHERE h.id=$1 AND h.viewed_at IS NULL AND h.expires_at>now() FOR UPDATE OF h`,[id]);
       if(!q.rowCount)throw fail(410,"Already viewed or expired");
-      const record=q.rows[0],password=decryptCredential(record.credential_encrypted,record.user_id);
+      const record=q.rows[0];
+      if(actor.role==="service"&&record.role!=="ambassador")throw fail(403,"Programme Leads may hand over Ambassador credentials only");
+      const password=decryptCredential(record.credential_encrypted,record.user_id);
       const hash=await argon2.hash(password,{type:argon2.argon2id});
       await client.query("UPDATE s360_users SET password_hash=$1,must_change_password=true,temporary_password_expires_at=now()+interval '7 days',updated_at=now() WHERE id=$2",[hash,record.user_id]);
       await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[record.user_id]);
