@@ -22,6 +22,7 @@ export async function profileFor(client,id,base,fail){
 const requirement=(path,method)=>{
  if(path.startsWith("/api/rbac/"))return "manage_roles";
  if(path.startsWith("/api/uat/password-handovers"))return "manage_ambassadors";
+ if(path==="/api/users/reset-password")return "manage_ambassadors";
  if(path.startsWith("/api/users"))return "manage_users";
  if(path.startsWith("/api/ambassadors"))return method==="GET"?"read":"manage_ambassadors";
  if(path.startsWith("/api/ambassador-requests"))return method==="GET"?"read":"manage_ambassadors";
