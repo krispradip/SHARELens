@@ -2,7 +2,7 @@ import {readFile} from "node:fs/promises";
 import {resolve, extname} from "node:path";
 import {fileURLToPath} from "node:url";
 import http from "node:http";
-import {randomBytes, createHash, timingSafeEqual} from "node:crypto";
+import {randomBytes, createHash, timingSafeEqual, createCipheriv, createDecipheriv} from "node:crypto";
 import argon2 from "argon2";
 import pg from "pg";
 import {handleCore,visibleAmbassadorIds} from "./core.js";
@@ -97,6 +97,29 @@ const mafBUs=["Shopping Malls","Carrefour","Entertainment","Lifestyle"];
 const tempPassword=()=>randomBytes(24).toString("base64url");
 // Use automatic one-time handover when mail is not configured; no UAT feature toggle.
 const canExposeUatPassword=()=>!emailReady();
+// UAT-only encryption key is derived from the existing Vault-managed DB secret.
+// A future production mail integration supersedes this handover flow.
+const credentialKey=()=>{
+ if(!process.env.DATABASE_URL)throw fail(503,"Database configuration unavailable");
+ return createHash("sha256").update("share-service360:uat-credential:v2:").update(process.env.DATABASE_URL).digest();
+};
+function encryptCredential(password,userId){
+ const iv=randomBytes(12),cipher=createCipheriv("aes-256-gcm",credentialKey(),iv);
+ cipher.setAAD(Buffer.from(String(userId)));
+ const encrypted=Buffer.concat([cipher.update(password,"utf8"),cipher.final()]);
+ return "v2."+iv.toString("hex")+"."+cipher.getAuthTag().toString("hex")+"."+encrypted.toString("hex");
+}
+function decryptCredential(value,userId){
+ if(!value)return tempPassword(); // legacy pending item created before encrypted handover
+ const parts=String(value).split(".");
+ if(parts.length!==4||parts[0]!=="v2")throw fail(409,"This handover predates the current format; submit a new password request.");
+ try{
+  const dec=createDecipheriv("aes-256-gcm",credentialKey(),Buffer.from(parts[1],"hex"));
+  dec.setAAD(Buffer.from(String(userId)));
+  dec.setAuthTag(Buffer.from(parts[2],"hex"));
+  return Buffer.concat([dec.update(Buffer.from(parts[3],"hex")),dec.final()]).toString("utf8");
+ }catch{throw fail(409,"Handover could not be decrypted; please request another temporary password.");}
+}
 const normalizeProfile=input=>{
  const email_address=assertValue(input.email_address,"Email address").toLowerCase(),employment_type=assertValue(input.employment_type,"Employment type"),country=assertValue(input.country,"Country");
  if(email_address.length>254||!emailRE.test(email_address))throw fail(400,"Enter a valid email");
@@ -175,7 +198,7 @@ async function provisionAmbassador(actor,data){
   (user_id,share_ambassador_id,employer,business_unit,brand,store,country,external_staff_id,manager_name,share_membership_id,email_address,employment_type)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id,share_ambassador_id,email_address`,
   [uid,loginId,p.employer,p.business_unit,assertValue(data.brand,"Brand"),assertValue(data.store,"Store / Mall Location"),p.country,p.external_staff_id,p.manager_name,p.share_membership_id,p.email_address,p.employment_type]);
-  if(canExposeUatPassword())await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,'',now()+interval '7 days')",[uid]);
+  if(canExposeUatPassword())await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,$2,now()+interval '7 days')",[uid,encryptCredential(password,uid)]);
   await audit(client,actor,"ambassador.create",uid,{ambassadorId:loginId});
   return {ambassador:a.rows[0],user_id:uid,loginId};
  });
@@ -287,7 +310,7 @@ async function handler(req,res){
         const pending=await client.query("SELECT 1 FROM s360_uat_credential_handover WHERE user_id=$1 AND viewed_at IS NULL AND expires_at>now() LIMIT 1",[user.id]);
         if(pending.rowCount)return;
         // Automatically queue recovery without invalidating the account before a credential is handed over.
-        await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,'',now()+interval '24 hours')",[user.id]);
+        await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,$2,now()+interval '24 hours')",[user.id,encryptCredential(tempPassword(),user.id)]);
         await audit(client,null,"ambassador.forgot-password.uat",user.id);
       });
     }
@@ -334,7 +357,7 @@ async function handler(req,res){
         LEFT JOIN s360_ambassadors a ON a.user_id=u.id
         WHERE h.id=$1 AND h.viewed_at IS NULL AND h.expires_at>now() FOR UPDATE OF h`,[id]);
       if(!q.rowCount)throw fail(410,"Already viewed or expired");
-      const record=q.rows[0],password=tempPassword();
+      const record=q.rows[0],password=decryptCredential(record.credential_encrypted,record.user_id);
       const hash=await argon2.hash(password,{type:argon2.argon2id});
       await client.query("UPDATE s360_users SET password_hash=$1,must_change_password=true,temporary_password_expires_at=now()+interval '7 days',updated_at=now() WHERE id=$2",[hash,record.user_id]);
       await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[record.user_id]);
@@ -392,7 +415,7 @@ async function handler(req,res){
         "INSERT INTO s360_user_scopes(user_id,country,business_unit,brand,store) VALUES($1,$2,$3,$4,$5)",
         [uid,...scopeColumns.map(k=>scope[k].trim())]
       );
-      if(canExposeUatPassword())await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,'',now()+interval '7 days')",[uid]);
+      if(canExposeUatPassword())await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,$2,now()+interval '7 days')",[uid,encryptCredential(newPassword,uid)]);
       await audit(client,actor,"user.create",uid,{role,scopes});
       return {id:uid,login,role,email_status:canExposeUatPassword()?"queued_uat":"email_pending"};
     }));
@@ -439,7 +462,7 @@ async function handler(req,res){
      await transaction(async client=>{
        await client.query("SELECT id FROM s360_users WHERE id=$1 FOR UPDATE",[person.id]);
        const pending=await client.query("SELECT id FROM s360_uat_credential_handover WHERE user_id=$1 AND viewed_at IS NULL AND expires_at>now() FOR UPDATE",[person.id]);
-       if(!pending.rowCount)await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,'',now()+interval '24 hours')",[person.id]);
+       if(!pending.rowCount)await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,$2,now()+interval '24 hours')",[person.id,encryptCredential(tempPassword(),person.id)]);
        await audit(client,actor,"ambassador.password-reset.queued",person.id);
      });
      return json(res,200,{ok:true,email_status:"queued_uat",login:person.login});
