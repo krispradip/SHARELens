@@ -141,9 +141,9 @@ export async function resetProgrammeAmbassadorPassword(){
  if(!confirm("Generate new temporary credentials? They will be emailed if delivery is configured, otherwise displayed once for UAT."))return;
  try{
   const result=await apiRequest("/api/users/reset-password",{method:"POST",body:{ambassador_id:ambassadorId}});
-  lifecycleNotice=result.email_status==="accepted"?"New temporary credentials accepted for email delivery; prior sessions revoked.":result.email_status==="manual_uat"?"New temporary credentials displayed once for UAT; prior sessions revoked.":"Password reset failed.";
+  lifecycleNotice=result.email_status==="accepted"?"New temporary credentials accepted for email delivery; prior sessions revoked.":result.email_status==="queued_uat"?"Reset queued. Open Forgot Password — UAT Recovery Requests and choose Reveal Once to generate and share the temporary password.": "Password reset failed.";
   if(status)status.textContent=lifecycleNotice;
-  if(result.temporary_password)showUatCredentials([{email:"",login:result.login,password:result.temporary_password}]);
+  if(result.email_status==="queued_uat")await loadUatRecovery();
  }catch(e){lifecycleNotice=e.message||"Reset failed";if(status)status.textContent=lifecycleNotice;}
 }
 export async function submitAmbassadorBulk(){
