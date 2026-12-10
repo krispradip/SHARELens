@@ -45,12 +45,12 @@ export function enforceProfile(actor,path,method,fail){
  if(!needed||!Array.isArray(actor.permissions)||!actor.permissions.includes(needed))
    throw fail(403,"Permission denied by assigned role");
 }
-export async function handleRoles({req,path,actor,pool,body,json,fail,audit,transaction}){
+export async function handleRoles({req,res,path,actor,pool,body,json,fail,audit,transaction}){
  if(!path.startsWith("/api/rbac/"))return false;
  if(path==="/api/rbac/roles"&&req.method==="GET"){
    if(!["admin","service"].includes(actor.role))throw fail(403,"Programme Lead or Admin only");
    const q=await pool.query("SELECT id,code,name,base_role,permissions,is_system FROM s360_role_profiles ORDER BY base_role,is_system DESC,name");
-   json(req.res,200,{items:q.rows,permission_labels:permissionLabels,permission_bounds:roleBounds});
+   json(res,200,{items:q.rows,permission_labels:permissionLabels,permission_bounds:roleBounds});
    return true;
  }
  if(actor.role!=="admin"||(!actor.role_profile_system&&!actor.permissions?.includes("manage_roles")))throw fail(403,"Role administrator required");
@@ -65,7 +65,7 @@ export async function handleRoles({req,path,actor,pool,body,json,fail,audit,tran
    const perms=validate(d.base_role,d.permissions),code="custom-"+Math.random().toString(36).slice(2,12);
    const q=await pool.query("INSERT INTO s360_role_profiles(code,name,base_role,permissions) VALUES($1,$2,$3,$4::jsonb) RETURNING id,code,name,base_role,permissions,is_system",[code,name,d.base_role,JSON.stringify(perms)]);
    await audit(pool,actor,"role.create",null,{role_id:q.rows[0].id});
-   json(req.res,201,{role:q.rows[0]});return true;
+   json(res,201,{role:q.rows[0]});return true;
  }
  const match=/^\/api\/rbac\/roles\/([a-f0-9-]{36})$/.exec(path);
  if(match&&req.method==="PATCH"){
@@ -80,7 +80,7 @@ export async function handleRoles({req,path,actor,pool,body,json,fail,audit,tran
      await audit(client,actor,"role.update",null,{role_id:match[1]});
      return q.rows[0];
    });
-   json(req.res,200,{role:result});return true;
+   json(res,200,{role:result});return true;
  }
  throw fail(404,"Role endpoint not found");
 }
