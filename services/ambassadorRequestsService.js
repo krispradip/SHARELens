@@ -152,7 +152,9 @@ export async function submitAmbassadorBulk(){
  if(!confirm("Create "+preview.items.length+" Ambassador accounts? Invitations are emailed when configured; otherwise generated passwords are displayed once for UAT."))return;
  if(button)button.disabled=true;
  try{
-  const result=await apiRequest("/api/ambassadors/bulk",{method:"POST",body:{items:preview.items}});
+  const roleProfileId=document.querySelector('[name="bulk_role_profile_id"]')?.value||"";
+  if(!roleProfileId)throw Error("Select an assigned role before bulk onboarding");
+  const result=await apiRequest("/api/ambassadors/bulk",{method:"POST",body:{items:preview.items.map(item=>({...item,role_profile_id:roleProfileId}))}});
   const failed=(result.results||[]).filter(x=>!x.ok||x.email_status==="failed");
   const queued=(result.results||[]).filter(x=>x.ok&&x.email_status==="queued_uat");
   bulkNotice=result.created+" account(s) created. "+(failed.length?
