@@ -73,7 +73,7 @@ import {apiRequest} from "./services/apiAuthClient.js";
 import {renderAmbassadorManagementPage,loadAmbassadorManagement,createAmbassadorFromForm,changeAmbassadorStatus,editAmbassador,resetAmbassadorManagement,toggleTenantName,resetAmbassadorPassword,setAmbassadorStatusFilter} from "./pages/ambassadorManagementPage.js";
 import {renderUserManagementPage,loadUserManagement,createLeadAccount,resetLeadPassword,editLeadUser,clearUserManagement,toggleLeadRoleFields} from "./pages/userManagementPage.js";
 import { getAmbassadorScoreSnapshotV012 } from "./services/ambassadorScoreService.js";
-import {loadRoleProfiles,renderRolesPage,changeRoleBase,createRole,editRole} from "./services/roleManagementService.js";
+import {loadRoleProfiles,renderRolesPage,changeRoleBase,createRole,editRole,saveRole,cancelRoleEdit} from "./services/roleManagementService.js";
 
 const app = document.getElementById("app");
 
@@ -8408,6 +8408,8 @@ window.s360RolesPageRefresh=()=>{if(currentPage==="roles")renderCurrentPage();};
 window.s360RoleBaseChanged=changeRoleBase;
 window.s360CreateRole=createRole;
 window.s360EditRole=editRole;
+window.s360SaveRole=saveRole;
+window.s360CancelRoleEdit=cancelRoleEdit;
 window.s360EditLead=editLeadUser;
 window.createLeadAccount=createLeadAccount;
 window.s360LeadRoleChanged=toggleLeadRoleFields;
