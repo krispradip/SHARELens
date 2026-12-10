@@ -454,10 +454,11 @@ async function handler(req,res){
   if(path==="/api/users/reset-password"&&req.method==="POST"){
    if(!["admin","service"].includes(actor.role))throw fail(403,"Programme Lead or Admin required");
 
-   const data=await body(req),row=await pool.query(`SELECT u.id,u.login,u.display_name,a.email_address FROM s360_users u
+   const data=await body(req),row=await pool.query(`SELECT u.id,u.login,u.role,u.display_name,a.email_address FROM s360_users u
       LEFT JOIN s360_ambassadors a ON a.user_id=u.id WHERE u.id=$1 OR a.id=$1`,[data.user_id||data.ambassador_id]);
    if(!row.rowCount)throw fail(404,"Ambassador not found");
    const person=row.rows[0];
+   if(actor.role==="service"&&person.role!=="ambassador")throw fail(403,"Programme Leads may reset Ambassador accounts only");
    if(canExposeUatPassword()){
      await transaction(async client=>{
        await client.query("SELECT id FROM s360_users WHERE id=$1 FOR UPDATE",[person.id]);
