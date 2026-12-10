@@ -1,4 +1,6 @@
 import {apiRequest} from "../services/apiAuthClient.js";
+import {getRoleProfiles,renderRoleAssignmentSelect,renderRoleProfileOptions} from "../services/roleManagementService.js";
+import {renderUatRecoveryPanel,loadUatRecovery} from "../services/ambassadorRequestsService.js";
 let users=[],message="Open this page to manage accounts.";
 const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
 export function renderUserManagementPage(){
@@ -13,9 +15,10 @@ export function renderUserManagementPage(){
             <option value="manager">BU Lead</option>
           </select>
         </label>
+        <div id="s360-lead-role-assignment">${renderRoleAssignmentSelect("service")}</div>
         <label class="s360-form-field">Full name<input name="display_name" required maxlength="120"></label>
         <label class="s360-form-field">Login username<input name="login" autocomplete="username" required maxlength="120"></label>
-        <label class="s360-form-field">Temporary password (12+ characters)<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label>
+
       </div>
       <div id="s360-programme-lead-scope">
         <p><strong>Programme:</strong> SHARE &nbsp; · &nbsp; <strong>Brand:</strong> SHARE &nbsp; · &nbsp; <strong>Country coverage:</strong> All countries</p>
@@ -50,6 +53,7 @@ export function renderUserManagementPage(){
       <p class="s360-muted">Users must change their temporary password when they first sign in.</p>
       <div class="s360-form-actions"><button type="submit" class="primary-button s360-compact-button">Create User</button></div>
     </form></section>
+  ${renderUatRecoveryPanel()}
   <section class="dashboard-card" style="margin-top:18px"><h3>Existing Users</h3><p id="s360-users-message" role="status">${esc(message)}</p>
    <div style="overflow-x:auto"><table class="s360-management-table"><thead><tr><th>Name</th><th>Login</th><th>Role</th><th>Status</th><th>Reset</th></tr></thead><tbody>
    ${users.map(u=>`<tr><td>${esc(u.display_name)}</td><td>${esc(u.login)}</td><td>${esc(u.role)}</td><td>${esc(u.status)}</td><td><button onclick="s360EditLead('${esc(u.id)}')">Edit</button> <button onclick="resetLeadPassword('${esc(u.id)}')">Reset password</button></td></tr>`).join("")}</tbody></table></div>
@@ -62,17 +66,16 @@ export async function loadUserManagement(){
 export async function createLeadAccount(event){
  event.preventDefault();const form=event.currentTarget;const d=Object.fromEntries(new FormData(form).entries());
  const scope=d.role==="service"?{country:"*",business_unit:"SHARE",brand:"SHARE",store:"*"}:{country:d.country,business_unit:d.business_unit,brand:d.brand,store:d.store};
- const body={login:d.login,display_name:d.display_name,password:d.password,role:d.role,scopes:[scope]};
- try{await apiRequest("/api/users",{method:"POST",body});form.reset();toggleLeadRoleFields();await loadUserManagement();}
+ const body={login:d.login,display_name:d.display_name,role:d.role,role_profile_id:d.role_profile_id,scopes:[scope]};
+ try{const result=await apiRequest("/api/users",{method:"POST",body});form.reset();toggleLeadRoleFields();await loadUserManagement();if(result.email_status==="queued_uat")await loadUatRecovery();}
  catch(e){const node=document.getElementById("s360-users-message");if(node)node.textContent=e.message;}
 }
 export async function resetLeadPassword(id){
- const password=prompt("Enter a new temporary password (at least 12 characters):");
- if(password===null)return;
- if(password.length<12){alert("Password must have at least 12 characters.");return;}
- try{await apiRequest("/api/users/reset-password",{method:"POST",body:{user_id:id,password}});
-   alert("Password updated. Existing sessions have been revoked.");}
- catch(e){alert(e.message);}
+ if(!confirm("Queue a temporary password for authorised Admin/Programme Lead handover?"))return;
+ try{const result=await apiRequest("/api/users/reset-password",{method:"POST",body:{user_id:id}});
+   if(result.email_status==="queued_uat"){alert("Recovery queued. Reveal Once under Credential Handover to copy and share the generated password.");await loadUatRecovery();}
+   else alert("Password instructions accepted for email delivery.");
+ }catch(e){alert(e.message||"Reset failed");}
 }
 export function clearUserManagement(){users=[];message="";}
 
@@ -84,6 +87,10 @@ export async function editLeadUser(id){
     const scope=result.scopes?.[0]||{country:"*",business_unit:"*",brand:"*",store:"*"};
     const name=prompt("Full name",u.display_name);if(name===null)return;
     const role=prompt("Role (service = Programme Lead; manager = BU Lead)",u.role);if(role===null)return;
+    const profiles=getRoleProfiles().filter(p=>p.base_role===role.trim());
+    const roleChoice=prompt("Assigned role: "+profiles.map((p,i)=>(i+1)+". "+p.name).join(" | ")+"\nEnter role number",String(Math.max(0,profiles.findIndex(p=>p.id===u.role_profile_id))+1));
+    if(roleChoice===null)return;
+    const selectedProfile=profiles[Number(roleChoice)-1];if(!selectedProfile){alert("Choose a valid role number.");return;}
     const status=prompt("Status (active/inactive)",u.status);if(status===null)return;
     const changed=role.trim()==="service"
       ? {country:"*",business_unit:"SHARE",brand:"SHARE",store:"*"}
@@ -96,7 +103,7 @@ export async function editLeadUser(id){
       }
     }
     await apiRequest("/api/users/"+encodeURIComponent(id),{method:"PATCH",body:{
-      display_name:name.trim(),role:role.trim(),status:status.trim(),scopes:[changed]
+      display_name:name.trim(),role:role.trim(),role_profile_id:selectedProfile.id,status:status.trim(),scopes:[changed]
     }});
     await loadUserManagement();
   }catch(error){alert(error.message);}
@@ -104,6 +111,8 @@ export async function editLeadUser(id){
 
 export function toggleLeadRoleFields(){
   const role=document.getElementById("s360-lead-role")?.value;
+  const assigned=document.getElementById("s360-lead-role-assignment");
+  if(assigned)assigned.innerHTML=renderRoleAssignmentSelect(role);
   const programme=document.getElementById("s360-programme-lead-scope");
   const bu=document.getElementById("s360-bu-lead-scope");
   if(programme)programme.hidden=role!=="service";
