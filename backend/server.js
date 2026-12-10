@@ -334,6 +334,7 @@ async function handler(req,res){
    return json(res,200,{ok:true});
   }
   const actor=await actorFrom(req);
+  if(actor.must_change_password&&!path.startsWith("/api/auth/"))throw fail(403,"Change your temporary password before accessing programme data");
   if(!path.startsWith("/api/auth/")&&!path.startsWith("/api/rbac/"))enforceProfile(actor,path,req.method,fail);
   if(await handleRoles({req,res,path,actor,pool,body,json,fail,audit,transaction}))return;
   if(path==="/api/auth/me"&&req.method==="GET")return json(res,200,{user:actor});
