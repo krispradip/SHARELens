@@ -407,7 +407,7 @@ async function handler(req,res){
   if(editUser&&req.method==="PATCH"){
     if(actor.role!=="admin")throw fail(403,"Admin only");
     const data=await body(req);
-    const q=await pool.query("SELECT id,role,status FROM s360_users WHERE id=$1",[editUser[1]]);
+    const q=await pool.query("SELECT id,role,status,role_profile_id FROM s360_users WHERE id=$1",[editUser[1]]);
     if(!q.rowCount)throw fail(404,"User not found");
     if(q.rows[0].role==="admin")throw fail(403,"Administrator accounts require a separate privileged change process");
     const name=assertValue(data.display_name,"display_name");
