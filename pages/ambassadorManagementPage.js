@@ -1,4 +1,5 @@
 import {apiRequest} from "../services/apiAuthClient.js";
+import {renderRoleAssignmentSelect} from "../services/roleManagementService.js";
 import {getAmbassadorRequests,getAmbassadorRequestError,renderUatRecoveryPanel} from "../services/ambassadorRequestsService.js";
 
 let ambassadors=[];
@@ -12,6 +13,37 @@ export function renderAmbassadorManagementPage(){
   return `<section class="page-heading"><span class="section-label">PROGRAMME OPERATIONS</span>
     <h1>Ambassador Management</h1>
     <p>Add, activate and deactivate SHARE Ambassadors. Existing history is retained.</p></section>
+    <section class="dashboard-card" style="margin-bottom:18px">
+      <h3>Individual Ambassador Onboarding</h3>
+      <p>The login ID is generated automatically; credentials appear in the pending handover queue for one-time reveal.</p>
+      <form id="s360-lifecycle-onboard" class="s360-profile-grid" onsubmit="s360SubmitAmbassadorRequest(event)">
+        <input type="hidden" name="request_type" value="onboard">
+        ${renderRoleAssignmentSelect("ambassador")}
+        <label class="s360-form-field">Full Name *<input name="display_name" required maxlength="120"></label>
+        <label class="s360-form-field">Email Address *<input name="email_address" required type="email" maxlength="254"></label>
+        <label class="s360-form-field">Employment Type *<select name="employment_type" onchange="s360SetEmploymentType(this.value)" required><option value="MAF">MAF</option><option value="Tenant">Tenant</option></select></label>
+        <label class="s360-form-field">Country *<select name="country" required><option value="">Select Country</option>${["UAE","Saudi Arabia","Oman","Bahrain","Kuwait","Qatar","Egypt"].map(x=>'<option value="'+x+'">'+x+'</option>').join("")}</select></label>
+        <label class="s360-form-field">Business Unit (MAF only) *<select name="business_unit" required><option value="">Select BU</option>${["Shopping Malls","Carrefour","Entertainment","Lifestyle"].map(x=>'<option value="'+x+'">'+x+'</option>').join("")}</select></label>
+        <label class="s360-form-field" hidden>Tenant Company Name *<input name="employer" value="MAF" maxlength="120"></label>
+        <label class="s360-form-field">Brand *<input name="brand" required maxlength="120"></label>
+        <label class="s360-form-field">Store / Mall Location *<input name="store" required maxlength="120"></label>
+        <label class="s360-form-field">Employer Staff ID<input name="external_staff_id" maxlength="120"></label>
+        <label class="s360-form-field">SHARE Programme Membership ID<input name="share_membership_id" maxlength="120"></label>
+        <label class="s360-form-field">Manager Name<input name="manager_name" maxlength="120"></label>
+        <div class="s360-form-actions"><button type="submit" class="primary-button">Create Ambassador & Queue Credentials</button></div>
+      </form>
+      <p id="s360-lifecycle-message" role="status"></p>
+    </section>
+    <section class="dashboard-card" style="margin-bottom:18px">
+      <h3>Bulk Ambassador Onboarding</h3>
+      <p>Import up to 100 accounts from the shared Excel or CSV template. The selected role applies to all imported Ambassadors.</p>
+      ${renderRoleAssignmentSelect("ambassador","","bulk_role_profile_id")}
+      <button type="button" class="small-button" onclick="s360DownloadOnboardingXlsxTemplate()">Download Excel Template</button>
+      <button type="button" class="small-button" onclick="s360DownloadOnboardingTemplate()">Download CSV Template</button>
+      <label class="s360-form-field">Completed Excel or CSV file<input type="file" accept=".xlsx,.csv" onchange="s360PreviewAmbassadorBulk(event)"></label>
+      <p id="s360-bulk-status" role="status"></p>
+      <button id="s360-bulk-submit" type="button" disabled class="primary-button" onclick="s360SubmitAmbassadorBulk()">Create Accounts & Queue Credentials</button>
+    </section>
     ${renderUatRecoveryPanel()}
     <section class="dashboard-card" style="margin-bottom:18px">
       <p><strong>Programme Lead owns Ambassador onboarding and offboarding.</strong> Use this view for exceptional account assistance and password resets.</p>
