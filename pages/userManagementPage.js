@@ -56,7 +56,7 @@ export function renderUserManagementPage(){
   ${renderUatRecoveryPanel()}
   <section class="dashboard-card" style="margin-top:18px"><h3>Existing Users</h3><p id="s360-users-message" role="status">${esc(message)}</p>
    <div style="overflow-x:auto"><table class="s360-management-table"><thead><tr><th>Name</th><th>Login</th><th>Role</th><th>Status</th><th>Reset</th></tr></thead><tbody>
-   ${users.map(u=>`<tr><td>${esc(u.display_name)}</td><td>${esc(u.login)}</td><td>${esc(u.role)}</td><td>${esc(u.status)}</td><td><button onclick="s360EditLead('${esc(u.id)}')">Edit</button> <button onclick="resetLeadPassword('${esc(u.id)}')">Reset password</button></td></tr>`).join("")}</tbody></table></div>
+   ${users.map(u=>`<tr><td>${esc(u.display_name)}</td><td>${esc(u.login)}</td><td>${esc(getRoleProfiles().find(p=>p.id===u.role_profile_id)?.name||u.role)}</td><td>${esc(u.status)}</td><td><button onclick="s360EditLead('${esc(u.id)}')">Edit</button> <button onclick="resetLeadPassword('${esc(u.id)}')">Reset password</button></td></tr>`).join("")}</tbody></table></div>
   </section>`;
 }
 export async function loadUserManagement(){
