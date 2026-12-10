@@ -171,10 +171,11 @@ async function provisionAmbassador(actor,data){
   (user_id,share_ambassador_id,employer,business_unit,brand,store,country,external_staff_id,manager_name,share_membership_id,email_address,employment_type)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id,share_ambassador_id,email_address`,
   [uid,loginId,p.employer,p.business_unit,assertValue(data.brand,"Brand"),assertValue(data.store,"Store / Mall Location"),p.country,p.external_staff_id,p.manager_name,p.share_membership_id,p.email_address,p.employment_type]);
+  if(canExposeUatPassword())await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,'',now()+interval '7 days')",[uid]);
   await audit(client,actor,"ambassador.create",uid,{ambassadorId:loginId});
   return {ambassador:a.rows[0],user_id:uid,loginId};
  });
- if(canExposeUatPassword())return {...created,email_status:"manual_uat",temporary_password:password};
+ if(canExposeUatPassword())return {...created,email_status:"queued_uat"};
  try{await sendWelcomeEmail({email:p.email_address,name,login:created.loginId,password});return {...created,email_status:"accepted"};}
  catch(e){console.error("Ambassador invitation failed",{user_id:created.user_id});await audit(pool,actor,"ambassador.invitation-failed",created.user_id);return {...created,email_status:"failed",warning:"Account created, invitation failed. Reset password to resend."};}
 }
@@ -274,7 +275,7 @@ async function handler(req,res){
         try{await sendResetEmail({email:user.email_address,name:user.display_name,token});}
         catch(e){console.error("Recovery email failed",{user_id:user.id});}
       }
-    }else if(canExposeUatPassword()&&user.role==="ambassador"){
+    }else if(canExposeUatPassword()){
       
       await transaction(async client=>{
         await client.query("SELECT id FROM s360_users WHERE id=$1 FOR UPDATE",[user.id]);
