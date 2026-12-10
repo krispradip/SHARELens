@@ -395,13 +395,15 @@ async function handler(req,res){
   }
   if(path==="/api/users"&&req.method==="GET"){
     if(actor.role!=="admin")throw fail(403,"Permission denied");
-    const q=await pool.query("SELECT id,login,role,role_profile_id,status,display_name,identity_provider FROM s360_users ORDER BY created_at DESC LIMIT 500");
+    const q=await pool.query("SELECT id,login,email_address,role,role_profile_id,status,display_name,identity_provider FROM s360_users ORDER BY created_at DESC LIMIT 500");
     return json(res,200,{items:q.rows});
   }
   if(path==="/api/users"&&req.method==="POST"){
     if(actor.role!=="admin")throw fail(403,"Permission denied");
     const data=await body(req),login=assertValue(data.login,"login").toLowerCase();
     const name=assertValue(data.display_name,"display_name"),role=data.role;
+    const email=assertValue(data.email_address,"Email address").toLowerCase();
+    if(email.length>254||!emailRE.test(email))throw fail(400,"Enter a valid email address");
     if(!["service","manager"].includes(role))throw fail(400,"Only Programme Leads and BU Leads may be created here");
     const newPassword=tempPassword();
     // Programme Lead has one fixed programme identity and unrestricted country coverage.
@@ -413,21 +415,21 @@ async function handler(req,res){
     return json(res,201,await transaction(async client=>{
       const roleProfile=await profileFor(client,data.role_profile_id,role,fail);
       const hash=await argon2.hash(newPassword,{type:argon2.argon2id});
-      const u=await client.query("INSERT INTO s360_users(login,password_hash,role,display_name,must_change_password,temporary_password_expires_at,role_profile_id) VALUES($1,$2,$3,$4,true,now()+interval '7 days',$5) RETURNING id",[login,hash,role,name,roleProfile.id]);
+      const u=await client.query("INSERT INTO s360_users(login,password_hash,role,display_name,must_change_password,temporary_password_expires_at,role_profile_id,email_address) VALUES($1,$2,$3,$4,true,now()+interval '7 days',$5,$6) RETURNING id",[login,hash,role,name,roleProfile.id,email]);
       const uid=u.rows[0].id;
       for(const scope of scopes)await client.query(
         "INSERT INTO s360_user_scopes(user_id,country,business_unit,brand,store) VALUES($1,$2,$3,$4,$5)",
         [uid,...scopeColumns.map(k=>scope[k].trim())]
       );
       if(canExposeUatPassword())await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,$2,now()+interval '7 days')",[uid,encryptCredential(newPassword,uid)]);
-      await audit(client,actor,"user.create",uid,{role,scopes});
+      await audit(client,actor,"user.create",uid,{role,scopes,email_address:email});
       return {id:uid,login,role,email_status:canExposeUatPassword()?"queued_uat":"email_pending"};
     }));
   }
   const editUser=/^\/api\/users\/([a-f0-9-]{36})$/.exec(path);
   if(editUser&&req.method==="GET"){
     if(actor.role!=="admin")throw fail(403,"Admin only");
-    const q=await pool.query("SELECT id,login,role,role_profile_id,status,display_name FROM s360_users WHERE id=$1",[editUser[1]]);
+    const q=await pool.query("SELECT id,login,email_address,role,role_profile_id,status,display_name FROM s360_users WHERE id=$1",[editUser[1]]);
     if(!q.rowCount)throw fail(404,"User not found");
     const scope=await pool.query("SELECT country,business_unit,brand,store FROM s360_user_scopes WHERE user_id=$1",[editUser[1]]);
     return json(res,200,{user:q.rows[0],scopes:scope.rows});
@@ -441,17 +443,19 @@ async function handler(req,res){
     const name=assertValue(data.display_name,"display_name");
     const role=data.role||q.rows[0].role;
     const status=data.status||q.rows[0].status;
+    const email=assertValue(data.email_address,"Email address").toLowerCase();
+    if(email.length>254||!emailRE.test(email))throw fail(400,"Enter a valid email address");
     if(!["service","manager"].includes(role)||!["active","inactive"].includes(status))throw fail(400,"Invalid lead role or status");
     const scopes=role==="service"?[{country:"*",business_unit:"SHARE",brand:"SHARE",store:"*"}]:(Array.isArray(data.scopes)?data.scopes:[]);
     if(scopes.length<1||scopes.length>20||scopes.some(x=>!scopeColumns.every(k=>typeof x[k]==="string"&&x[k].trim().length>0&&x[k].length<=120)))throw fail(400,"One or more valid organisation scopes are required");
     await transaction(async client=>{
       const roleProfile=await profileFor(client,data.role_profile_id||q.rows[0].role_profile_id,role,fail);
-      await client.query("UPDATE s360_users SET display_name=$1,role=$2,status=$3,role_profile_id=$5,updated_at=now() WHERE id=$4",[name,role,status,editUser[1],roleProfile.id]);
+      await client.query("UPDATE s360_users SET display_name=$1,role=$2,status=$3,role_profile_id=$5,email_address=$6,updated_at=now() WHERE id=$4",[name,role,status,editUser[1],roleProfile.id,email]);
       await client.query("DELETE FROM s360_user_scopes WHERE user_id=$1",[editUser[1]]);
       for(const x of scopes)await client.query("INSERT INTO s360_user_scopes(user_id,country,business_unit,brand,store) VALUES($1,$2,$3,$4,$5)",
         [editUser[1],...scopeColumns.map(k=>x[k].trim())]);
       await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[editUser[1]]);
-      await audit(client,actor,"user.update",editUser[1],{role,status,scopes});
+      await audit(client,actor,"user.update",editUser[1],{role,status,scopes,email_address:email});
     });
     return json(res,200,{ok:true});
   }
