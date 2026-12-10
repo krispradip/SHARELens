@@ -423,8 +423,18 @@ async function handler(req,res){
    const data=await body(req),row=await pool.query(`SELECT u.id,u.login,u.display_name,a.email_address FROM s360_users u
       JOIN s360_ambassadors a ON a.user_id=u.id WHERE u.id=$1 OR a.id=$1`,[data.user_id||data.ambassador_id]);
    if(!row.rowCount)throw fail(404,"Ambassador not found");
-   const person=row.rows[0],password=tempPassword();
+   const person=row.rows[0];
+   if(canExposeUatPassword()){
+     await transaction(async client=>{
+       await client.query("SELECT id FROM s360_users WHERE id=$1 FOR UPDATE",[person.id]);
+       const pending=await client.query("SELECT id FROM s360_uat_credential_handover WHERE user_id=$1 AND viewed_at IS NULL AND expires_at>now() FOR UPDATE",[person.id]);
+       if(!pending.rowCount)await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,'',now()+interval '24 hours')",[person.id]);
+       await audit(client,actor,"ambassador.password-reset.queued",person.id);
+     });
+     return json(res,200,{ok:true,email_status:"queued_uat",login:person.login});
+   }
    if(!person.email_address)throw fail(400,"Ambassador email not registered");
+   const password=tempPassword();
    await transaction(async client=>{
       const hash=await argon2.hash(password,{type:argon2.argon2id});
       await client.query("UPDATE s360_users SET password_hash=$1,must_change_password=true,temporary_password_expires_at=now()+interval '7 days',updated_at=now() WHERE id=$2",[hash,person.id]);
@@ -432,7 +442,6 @@ async function handler(req,res){
       await client.query("DELETE FROM s360_password_reset_tokens WHERE user_id=$1",[person.id]);
       await audit(client,actor,"user.password-reset",person.id);
    });
-   if(canExposeUatPassword())return json(res,200,{ok:true,email_status:"manual_uat",login:person.login,temporary_password:password});
    try{await sendWelcomeEmail({email:person.email_address,name:person.display_name,login:person.login,password});return json(res,200,{ok:true,email_status:"accepted"});}
    catch(e){return json(res,503,{error:"Password reset saved, but notification failed. Retry password reset."});}
   }
