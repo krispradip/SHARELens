@@ -307,10 +307,11 @@ async function handler(req,res){
       
       await transaction(async client=>{
         await client.query("SELECT id FROM s360_users WHERE id=$1 FOR UPDATE",[user.id]);
-        const pending=await client.query("SELECT 1 FROM s360_uat_credential_handover WHERE user_id=$1 AND viewed_at IS NULL AND expires_at>now() LIMIT 1",[user.id]);
-        if(pending.rowCount)return;
-        // Automatically queue recovery without invalidating the account before a credential is handed over.
-        await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,$2,now()+interval '24 hours')",[user.id,encryptCredential(tempPassword(),user.id)]);
+        const pending=await client.query("SELECT id FROM s360_uat_credential_handover WHERE user_id=$1 AND viewed_at IS NULL AND expires_at>now() LIMIT 1 FOR UPDATE",[user.id]);
+        // Generate and encrypt the replacement immediately; do not activate it until reveal.
+        const secret=encryptCredential(tempPassword(),user.id);
+        if(pending.rowCount)await client.query("UPDATE s360_uat_credential_handover SET credential_encrypted=$2,requested_at=now(),expires_at=now()+interval '24 hours' WHERE id=$1",[pending.rows[0].id,secret]);
+        else await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,$2,now()+interval '24 hours')",[user.id,secret]);
         await audit(client,null,"ambassador.forgot-password.uat",user.id);
       });
     }
@@ -466,7 +467,9 @@ async function handler(req,res){
      await transaction(async client=>{
        await client.query("SELECT id FROM s360_users WHERE id=$1 FOR UPDATE",[person.id]);
        const pending=await client.query("SELECT id FROM s360_uat_credential_handover WHERE user_id=$1 AND viewed_at IS NULL AND expires_at>now() FOR UPDATE",[person.id]);
-       if(!pending.rowCount)await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,$2,now()+interval '24 hours')",[person.id,encryptCredential(tempPassword(),person.id)]);
+       const secret=encryptCredential(tempPassword(),person.id);
+       if(pending.rowCount)await client.query("UPDATE s360_uat_credential_handover SET credential_encrypted=$2,requested_at=now(),expires_at=now()+interval '24 hours' WHERE id=$1",[pending.rows[0].id,secret]);
+       else await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,$2,now()+interval '24 hours')",[person.id,secret]);
        await audit(client,actor,"ambassador.password-reset.queued",person.id);
      });
      return json(res,200,{ok:true,email_status:"queued_uat",login:person.login});
