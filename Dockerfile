@@ -10,8 +10,7 @@ COPY pages ./pages
 COPY services ./services
 COPY data ./data
 COPY styles ./styles
-COPY backend/server.js backend/access.js backend/core.js backend/migrate.js ./backend/
-COPY backend/sql ./backend/sql
+COPY backend/ ./backend/
 ENV NODE_ENV=production PORT=8080
 USER node
 EXPOSE 8080
