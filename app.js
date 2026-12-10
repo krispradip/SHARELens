@@ -63,7 +63,7 @@ import {
   getPublishedCommunicationsForAmbassador
 } from "./services/managementActionService.js";
 import { getUserContext } from "./services/userContextService.js";
-import { canAccessRoute } from "./services/rolePolicy.js";
+import { canAccessRoute,setActiveRoleProfile } from "./services/rolePolicy.js";
 import { isCorporateApiMode, apiLogin, apiLogout, apiChangePassword, clearApiSession } from "./services/apiAuthClient.js";
 import {loadAmbassadorRequests,submitAmbassadorRequest,decideAmbassadorRequest,clearAmbassadorRequests,getAmbassadorRequests,setOnboardingEmploymentType,previewAmbassadorBulk,submitAmbassadorBulk,downloadOnboardingTemplate,downloadOnboardingXlsxTemplate,resetProgrammeAmbassadorPassword,loadUatRecovery,revealUatRecovery} from "./services/ambassadorRequestsService.js";
 import {loadCoreData,refreshCoreData,resetCoreData,currentLeaderboard} from "./services/coreDataClient.js";
@@ -1590,6 +1590,7 @@ async function signIn() {
         (saved.ids||[]).forEach(id=>readCreatedNotificationIds.add(String(id)));
       }
       authenticatedUser=user;
+      setActiveRoleProfile(user);
       testingUsers[role]={...testingUsers[role],name:user.display_name,login:user.login,initials:user.display_name.split(/\s+/).map(p=>p[0]||"").join("").slice(0,2).toUpperCase()};
       loginAsRole(role);
     } catch(err){setLoginMessage(err.message||"Unable to sign in.");}
@@ -1710,6 +1711,7 @@ function loginAsRole(role) {
 async function signOut() {
   if(isCorporateApiMode){try{await apiLogout();}catch{clearApiSession();}}
   authenticatedUser=null;
+  setActiveRoleProfile(null);
   resetCoreData();
   clearAdminOperations();
   resetAmbassadorManagement();
@@ -1878,7 +1880,7 @@ function sidebar() {
 
 
           ${group.items
-            .filter(item => isCorporateApiMode || item[0] !== "ambassador-management")
+            .filter(item => (isCorporateApiMode || item[0] !== "ambassador-management") && canAccessRoute(currentRole,item[0]))
             .map(item => `
 
               <div
@@ -8571,6 +8573,7 @@ if(isCorporateApiMode){
      if(user.must_change_password){showMandatoryPasswordScreen(user);return;}
      await loadCoreData(user);
      authenticatedUser=user;
+     setActiveRoleProfile(user);
      testingUsers[user.role]={...testingUsers[user.role],name:user.display_name,login:user.login,
        initials:user.display_name.split(/\\s+/).map(x=>x[0]||"").join("").slice(0,2).toUpperCase()};
      loginAsRole(user.role);
