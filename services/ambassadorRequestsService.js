@@ -22,8 +22,8 @@ let handoverItems=[];
 export function renderUatRecoveryPanel(){
  const safe=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
  return '<section class="dashboard-card v12-management-panel" id="s360-uat-recovery-panel">'+
- '<h3>Forgot Password — UAT Recovery Requests</h3>'+
- '<p>Requests are generated automatically when an Ambassador selects Forgot Password. Programme Lead or Admin may reveal a temporary password once for secure handover. No passwords are manually set.</p>'+
+ '<h3>Credential Handover — Pending Requests</h3>'+
+ '<p>Forgot Password, onboarding and Admin resets create credential handovers. Programme Lead or Admin can reveal and copy a temporary password once. No manual password entry.</p>'+
  '<button type="button" class="small-button" onclick="s360LoadUatRecovery()">Refresh Recovery Requests</button>'+
  '<p id="s360-uat-recovery-status" role="status"></p>'+
  '<div style="overflow-x:auto"><table class="s360-management-table"><thead><tr><th>Ambassador</th><th>Login ID</th><th>Requested</th><th>Action</th></tr></thead><tbody id="s360-uat-recovery-rows">'+
@@ -76,7 +76,7 @@ function showUatCredentials(records){
   overflow:"auto",maxWidth:"900px",margin:"auto"});
  const title=document.createElement("h2");title.textContent="UAT Credentials — One-time Display";panel.append(title);
  const notice=document.createElement("p");
- notice.textContent="Email delivery is not configured. Copy these credentials securely now. Passwords cannot be viewed again after closing. Temporary passwords expire in 7 days and must be changed on first login.";
+ notice.textContent="Copy these credentials securely now. Passwords cannot be viewed again after closing. Temporary passwords expire in 7 days and must be changed on first login.";
  panel.append(notice);
  const field=document.createElement("textarea");
  field.readOnly=true;field.setAttribute("aria-label","Generated Ambassador login credentials");
@@ -115,9 +115,9 @@ export async function submitAmbassadorRequest(event){
     if(data.employment_type==="Tenant")data.business_unit="";
     const result=await apiRequest("/api/ambassadors",{method:"POST",body:data});
     lifecycleNotice="Account created: "+result.ambassador.share_ambassador_id+
-      (result.email_status==="accepted"?". Invitation accepted for sending.":result.email_status==="manual_uat"?". UAT credentials displayed once for secure handover.":". WARNING: Invitation failed; reset password to resend.");
+      (result.email_status==="accepted"?". Invitation accepted for sending.":result.email_status==="queued_uat"?". Credentials queued for Admin/Programme Lead reveal.":". WARNING: Invitation failed; reset password to resend.");
     if(status)status.textContent=lifecycleNotice;
-    if(result.temporary_password)showUatCredentials([{email:data.email_address,login:result.ambassador.share_ambassador_id,password:result.temporary_password}]);
+    if(result.email_status==="queued_uat")await loadUatRecovery();
   }
   form.reset();setOnboardingEmploymentType("MAF");await window.s360RefreshProgramme?.();
  }catch(e){lifecycleNotice=e.message||"Operation failed";if(status)status.textContent=lifecycleNotice;}
@@ -154,11 +154,11 @@ export async function submitAmbassadorBulk(){
  try{
   const result=await apiRequest("/api/ambassadors/bulk",{method:"POST",body:{items:preview.items}});
   const failed=(result.results||[]).filter(x=>!x.ok||x.email_status==="failed");
-  const manual=(result.results||[]).filter(x=>x.ok&&x.temporary_password);
+  const queued=(result.results||[]).filter(x=>x.ok&&x.email_status==="queued_uat");
   bulkNotice=result.created+" account(s) created. "+(failed.length?
-    failed.map(x=>"Row "+x.row+": "+(x.error||"Invitation failed")).join(" | "):manual.length?"UAT credentials displayed once for secure handover.":"Invitations accepted for sending.");
+    failed.map(x=>"Row "+x.row+": "+(x.error||"Invitation failed")).join(" | "):queued.length?"Credentials queued for Admin/Programme Lead reveal.":"Invitations accepted for sending.");
   if(status)status.textContent=bulkNotice;
-  if(manual.length)showUatCredentials(manual.map(x=>({email:x.email,login:x.login,password:x.temporary_password})));
+  if(queued.length)await loadUatRecovery();
   preview=null;await window.s360RefreshProgramme?.();
  }catch(e){bulkNotice=e.message||"Bulk upload failed";if(status)status.textContent=bulkNotice;}
  finally{if(button)button.disabled=false;}
