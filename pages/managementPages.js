@@ -19,6 +19,7 @@ import {
 import { getInteractionSnapshot } from "../services/interactionMetricsService.js";
 import {isCorporateApiMode} from "../services/apiAuthClient.js";
 import {getAmbassadorRequests,getAmbassadorRequestError,getLifecycleNotice,getBulkNotice,renderUatRecoveryPanel} from "../services/ambassadorRequestsService.js";
+import {renderRoleAssignmentSelect} from "../services/roleManagementService.js";
 import {getSubmissions} from "../services/submissionService.js";
 
 import {
@@ -1318,11 +1319,12 @@ export function renderManagementLifecycleV012(programmeLead=false){
   const countries=["UAE","Saudi Arabia","Oman","Bahrain","Kuwait","Qatar","Egypt"];
   const bus=["Shopping Malls","Carrefour","Entertainment","Lifestyle"];
   return pageShell(true,"PEOPLE & AMBASSADORS","Onboarding & Offboarding",
-    "Create and offboard Ambassador accounts directly. All new credentials are generated and sent to the registered email address.",`
+    "Create and offboard Ambassador accounts directly. All new accounts receive a generated login ID. Admin or Programme Lead can reveal the temporary password once for secure handover.",`
     <section class="dashboard-card v12-management-panel">
       <div class="v12-management-panel-head"><h2>INDIVIDUAL AMBASSADOR ONBOARDING</h2></div>
       <form onsubmit="s360SubmitAmbassadorRequest(event)" class="s360-profile-grid" id="s360-lifecycle-onboard">
         <input type="hidden" name="request_type" value="onboard">
+        ${renderRoleAssignmentSelect("ambassador")}
         <label class="s360-form-field">Full Name *<input name="display_name" required maxlength="120"></label>
         <label class="s360-form-field">Email Address *<input name="email_address" type="email" required maxlength="254" autocomplete="email"></label>
         <label class="s360-form-field">Employment Type *
@@ -1347,18 +1349,19 @@ export function renderManagementLifecycleV012(programmeLead=false){
         <label class="s360-form-field">SHARE Programme Membership ID <input name="share_membership_id" maxlength="120"></label>
         <label class="s360-form-field">Manager Name <input name="manager_name" maxlength="120"></label>
         <label class="s360-form-field">Reason / Notes <textarea name="reason" maxlength="500" rows="2"></textarea></label>
-        <div class="s360-form-actions"><button class="primary-button s360-compact-button" type="submit">Create Ambassador & Send Credentials</button></div>
+        <div class="s360-form-actions"><button class="primary-button s360-compact-button" type="submit">Create Ambassador & Queue Credentials</button></div>
       </form>
     </section>
     <section class="dashboard-card v12-management-panel">
       <div class="v12-management-panel-head"><h2>BULK AMBASSADOR ONBOARDING</h2></div>
       <p>Use the same fields and dropdown values as individual onboarding. Supports CSV and Excel (.xlsx), up to 100 Ambassadors per upload. Tenant BU must be blank.</p>
+      <div id="s360-bulk-role-picker">${renderRoleAssignmentSelect("ambassador","","bulk_role_profile_id")}</div>
       <button type="button" class="small-button" onclick="s360DownloadOnboardingXlsxTemplate()">Download Excel Template (.xlsx)</button> <button type="button" class="small-button" onclick="s360DownloadOnboardingTemplate()">Download CSV Template</button>
       <label class="s360-form-field" style="margin-top:12px">Select completed CSV or Excel file
         <input type="file" accept=".csv,.xlsx" onchange="s360PreviewAmbassadorBulk(event)">
       </label>
       <p id="s360-bulk-status" role="status">${esc(getBulkNotice())}</p>
-      <button id="s360-bulk-submit" type="button" disabled class="primary-button s360-compact-button" onclick="s360SubmitAmbassadorBulk()">Create Accounts & Send Invitations</button>
+      <button id="s360-bulk-submit" type="button" disabled class="primary-button s360-compact-button" onclick="s360SubmitAmbassadorBulk()">Create Accounts & Queue Credentials</button>
     </section>
     <section class="dashboard-card v12-management-panel">
       <div class="v12-management-panel-head"><h2>AMBASSADOR OFFBOARDING</h2></div>
@@ -1370,7 +1373,7 @@ export function renderManagementLifecycleV012(programmeLead=false){
           ${people.filter(p=>p.accountStatus!=="inactive").map(p=>`<option value="${esc(p.id)}">${esc(p.name)} · ${esc(p.staffId)} · ${esc(p.store)}</option>`).join("")}</select>
         </label>
         <label class="s360-form-field">Offboarding Reason *<textarea name="reason" required maxlength="500"></textarea></label>
-        <div class="s360-form-actions"><button type="button" class="small-button" onclick="s360ResetProgrammeAmbassadorPassword()">Generate & Email Password Reset</button> <button type="submit" class="primary-button s360-compact-button">Offboard Ambassador</button></div>
+        <div class="s360-form-actions"><button type="button" class="small-button" onclick="s360ResetProgrammeAmbassadorPassword()">Queue Password Reset</button> <button type="submit" class="primary-button s360-compact-button">Offboard Ambassador</button></div>
       </form>
     </section>
     <p id="s360-lifecycle-message" role="status">${esc(getLifecycleNotice())}</p>
