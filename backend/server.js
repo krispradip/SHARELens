@@ -376,7 +376,7 @@ async function handler(req,res){
     const data=await body(req),login=assertValue(data.login,"login").toLowerCase();
     const name=assertValue(data.display_name,"display_name"),role=data.role;
     if(!["service","manager"].includes(role))throw fail(400,"Only Programme Leads and BU Leads may be created here");
-    if(typeof data.password!=="string"||data.password.length<12)throw fail(400,"Password must have at least 12 characters");
+    const newPassword=tempPassword();
     // Programme Lead has one fixed programme identity and unrestricted country coverage.
     const scopes=role==="service"?[{country:"*",business_unit:"SHARE",brand:"SHARE",store:"*"}]:(Array.isArray(data.scopes)?data.scopes:[]);
     if(!scopes.length||scopes.length>20)throw fail(400,"One or more organization scopes are required");
@@ -385,15 +385,16 @@ async function handler(req,res){
     }
     return json(res,201,await transaction(async client=>{
       const roleProfile=await profileFor(client,data.role_profile_id,role,fail);
-      const hash=await argon2.hash(data.password,{type:argon2.argon2id});
+      const hash=await argon2.hash(newPassword,{type:argon2.argon2id});
       const u=await client.query("INSERT INTO s360_users(login,password_hash,role,display_name,must_change_password,temporary_password_expires_at,role_profile_id) VALUES($1,$2,$3,$4,true,now()+interval '7 days',$5) RETURNING id",[login,hash,role,name,roleProfile.id]);
       const uid=u.rows[0].id;
       for(const scope of scopes)await client.query(
         "INSERT INTO s360_user_scopes(user_id,country,business_unit,brand,store) VALUES($1,$2,$3,$4,$5)",
         [uid,...scopeColumns.map(k=>scope[k].trim())]
       );
+      if(canExposeUatPassword())await client.query("INSERT INTO s360_uat_credential_handover(user_id,credential_encrypted,expires_at) VALUES($1,'',now()+interval '7 days')",[uid]);
       await audit(client,actor,"user.create",uid,{role,scopes});
-      return {id:uid,login,role};
+      return {id:uid,login,role,email_status:canExposeUatPassword()?"queued_uat":"email_pending"};
     }));
   }
   const editUser=/^\/api\/users\/([a-f0-9-]{36})$/.exec(path);
@@ -431,7 +432,7 @@ async function handler(req,res){
    if(!["admin","service"].includes(actor.role))throw fail(403,"Programme Lead or Admin required");
 
    const data=await body(req),row=await pool.query(`SELECT u.id,u.login,u.display_name,a.email_address FROM s360_users u
-      JOIN s360_ambassadors a ON a.user_id=u.id WHERE u.id=$1 OR a.id=$1`,[data.user_id||data.ambassador_id]);
+      LEFT JOIN s360_ambassadors a ON a.user_id=u.id WHERE u.id=$1 OR a.id=$1`,[data.user_id||data.ambassador_id]);
    if(!row.rowCount)throw fail(404,"Ambassador not found");
    const person=row.rows[0];
    if(canExposeUatPassword()){
@@ -443,7 +444,7 @@ async function handler(req,res){
      });
      return json(res,200,{ok:true,email_status:"queued_uat",login:person.login});
    }
-   if(!person.email_address)throw fail(400,"Ambassador email not registered");
+   if(!person.email_address)throw fail(400,"Email not registered");
    const password=tempPassword();
    await transaction(async client=>{
       const hash=await argon2.hash(password,{type:argon2.argon2id});
