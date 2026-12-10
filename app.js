@@ -8353,7 +8353,7 @@ function initializePasswordRecovery(){
       <label>Login ID or registered email</label><input name="identifier" type="text" autocomplete="username" required maxlength="254">
       `}
       <p id="s360-recovery-status" role="status"></p>
-      <button type="submit" class="primary-button">${token?"Reset Password":"Email Reset Instructions"}</button>
+      <button type="submit" class="primary-button">${token?"Reset Password":"Request Temporary Password"}</button>
       <button type="button" class="small-button" id="s360-recovery-back">Back to Sign In</button>
     </form>`;
   const form=card.querySelector("#s360-recovery-form"),status=card.querySelector("#s360-recovery-status");
