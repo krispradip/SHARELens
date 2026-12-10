@@ -614,7 +614,7 @@ async function handler(req,res){
     throw fail(410,"Approval queue retired. Programme Lead creates accounts directly.");
   if(path==="/api/ambassadors"&&req.method==="GET"){
     const ids=await visibleAmbassadorIds(pool,actor);
-    const q=await pool.query(`SELECT a.*,u.display_name,u.login,u.status,u.must_change_password FROM s360_ambassadors a
+    const q=await pool.query(`SELECT a.*,u.display_name,u.login,u.status,u.must_change_password,u.role_profile_id FROM s360_ambassadors a
       JOIN s360_users u ON u.id=a.user_id WHERE a.id=ANY($1::uuid[])
       ORDER BY a.created_at DESC LIMIT 500`,[ids]);
     return json(res,200,{items:q.rows});
@@ -641,7 +641,7 @@ async function handler(req,res){
   const match=/^\/api\/ambassadors\/([a-f0-9-]{36})(?:\/(deactivate|activate))?$/.exec(path);
   if(match){
     const id=match[1],action=match[2];
-    const q=await pool.query("SELECT a.*,u.status,u.display_name,u.login FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id WHERE a.id=$1",[id]);
+    const q=await pool.query("SELECT a.*,u.status,u.display_name,u.login,u.role_profile_id FROM s360_ambassadors a JOIN s360_users u ON u.id=a.user_id WHERE a.id=$1",[id]);
     if(!q.rowCount)throw fail(404,"Ambassador not found");
     const ambassador=q.rows[0],scopes=await getScopes(pool,actor);
     if(req.method==="GET"&&!action){
@@ -659,7 +659,8 @@ async function handler(req,res){
           external_staff_id=$6,manager_name=$7,share_membership_id=$8,email_address=$10,employment_type=$11,updated_at=now() WHERE id=$9`,
           [updatedProfile.employer,updatedProfile.business_unit,updatedProfile.brand,updatedProfile.store,updatedProfile.country,
           updatedProfile.external_staff_id,updatedProfile.manager_name,updatedProfile.share_membership_id,id,updatedProfile.email_address,updatedProfile.employment_type]);
-        await client.query("UPDATE s360_users SET display_name=$1,updated_at=now() WHERE id=$2",[name,ambassador.user_id]);
+        const profile=await profileFor(client,input.role_profile_id||ambassador.role_profile_id,"ambassador",fail);
+         await client.query("UPDATE s360_users SET display_name=$1,role_profile_id=$3,updated_at=now() WHERE id=$2",[name,ambassador.user_id,profile.id]);
         await client.query("DELETE FROM s360_sessions WHERE user_id=$1",[ambassador.user_id]);
         await audit(client,actor,"ambassador.update",ambassador.user_id,{ambassadorId:id,from:{country:ambassador.country,business_unit:ambassador.business_unit,brand:ambassador.brand,store:ambassador.store},to:updatedProfile});
       });
