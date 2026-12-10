@@ -65,7 +65,7 @@ import {
 import { getUserContext } from "./services/userContextService.js";
 import { canAccessRoute,setActiveRoleProfile } from "./services/rolePolicy.js";
 import { isCorporateApiMode, apiLogin, apiLogout, apiChangePassword, clearApiSession } from "./services/apiAuthClient.js";
-import {loadAmbassadorRequests,submitAmbassadorRequest,decideAmbassadorRequest,clearAmbassadorRequests,getAmbassadorRequests,setOnboardingEmploymentType,previewAmbassadorBulk,submitAmbassadorBulk,downloadOnboardingTemplate,downloadOnboardingXlsxTemplate,resetProgrammeAmbassadorPassword,loadUatRecovery,revealUatRecovery} from "./services/ambassadorRequestsService.js";
+import {loadAmbassadorRequests,submitAmbassadorRequest,decideAmbassadorRequest,clearAmbassadorRequests,getAmbassadorRequests,setOnboardingEmploymentType,previewAmbassadorBulk,submitAmbassadorBulk,downloadOnboardingTemplate,downloadOnboardingXlsxTemplate,resetProgrammeAmbassadorPassword,loadUatRecovery,revealUatRecovery,renderUatRecoveryPanel} from "./services/ambassadorRequestsService.js";
 import {loadCoreData,refreshCoreData,resetCoreData,currentLeaderboard} from "./services/coreDataClient.js";
 import {renderAdminIntegrations,renderAdminAudit,loadAdminOperations,clearAdminOperations,testAdminIntegration,setAdminIntegration,saveManualRouting,saveScoringPolicy,selectIntegrationConfig,saveIntegrationConfig} from "./pages/adminOpsPage.js";
 import {renderLeaderboardPage,renderLeaderboardCard} from "./pages/leaderboardPage.js";
@@ -7697,8 +7697,7 @@ function renderCurrentPage() {
     const pages = {
       "ambassador-management":()=>renderManagementLifecycleV012(true),
 
-      home:
-        renderProgrammeLeadHomeV012,
+      home: () => renderProgrammeLeadHomeV012()+(isCorporateApiMode?renderUatRecoveryPanel():""),
 
       "group-performance":
         () =>
@@ -7785,8 +7784,7 @@ function renderCurrentPage() {
     const pages = {
       "ambassador-management":renderAmbassadorManagementPage,
 
-      home:
-        adminHome,
+      home: () => adminHome()+(isCorporateApiMode?renderUatRecoveryPanel():""),
 
       integrations:
         isCorporateApiMode ? renderAdminIntegrations : integrationsPage,
@@ -7864,7 +7862,7 @@ function renderCurrentPage() {
     if(!window.s360AdminOpsLoaded){window.s360AdminOpsLoaded=true;loadAdminOperations();}
   }else{window.s360AdminOpsLoaded=false;}
 
-  if(isCorporateApiMode && (currentPage==="ambassador-management"||(currentRole==="service"&&["manager-onboarding","group-onboarding"].includes(currentPage)))){
+  if(isCorporateApiMode && ((["admin","service"].includes(currentRole)&&currentPage==="home")||currentPage==="ambassador-management"||currentPage==="users-access"||(currentRole==="service"&&["manager-onboarding","group-onboarding"].includes(currentPage)))){
     queueMicrotask(()=>loadUatRecovery());
   }
   if (isCorporateApiMode && currentPage==="ambassador-management") {
