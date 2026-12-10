@@ -7,6 +7,7 @@ import argon2 from "argon2";
 import pg from "pg";
 import {handleCore,visibleAmbassadorIds} from "./core.js";
 import {runMigrations} from "./migrate.js";
+import {handleRoles,enforceProfile,profileFor,roleBounds} from "./rbac.js";
 import {emailReady,sendWelcomeEmail,sendResetEmail} from "./email.js";
 import {canManageAmbassadors,mayReadAmbassador,mayManageAmbassador,matchesScope} from "./access.js";
 
@@ -122,8 +123,10 @@ async function getScopes(client,user){
 async function actorFrom(req){
   const token=sessionToken(req);
   if(!token||!/^[A-Za-z0-9_-]{32,}$/.test(token))throw fail(401,"Authentication required");
-  const result=await pool.query(`SELECT u.id,u.login,u.role,u.status,u.display_name,u.must_change_password,u.last_login_at FROM s360_sessions s
+  const result=await pool.query(`SELECT u.id,u.login,u.role,u.status,u.display_name,u.must_change_password,u.last_login_at,
+     u.role_profile_id,rp.name AS role_profile_name,rp.permissions,rp.is_system AS role_profile_system FROM s360_sessions s
      JOIN s360_users u ON u.id=s.user_id
+     LEFT JOIN s360_role_profiles rp ON rp.id=u.role_profile_id
      WHERE s.token_hash=$1 AND s.expires_at>now() AND u.status='active'`,[sha(token)]);
   if(!result.rowCount)throw fail(401,"Session expired or invalid");
   return result.rows[0];
@@ -160,12 +163,13 @@ async function provisionAmbassador(actor,data){
 
  const p=normalizeProfile(data),name=assertValue(data.display_name,"Full name"),password=tempPassword();
  const created=await transaction(async client=>{
+  const roleProfile=await profileFor(client,data.role_profile_id,"ambassador",fail);
   const seq=await client.query("SELECT nextval(\'s360_ambassador_login_seq\') AS n");
   const loginId="SA-"+String(seq.rows[0].n).padStart(6,"0");
   const check=await client.query("SELECT id FROM s360_ambassadors WHERE lower(email_address)=$1",[p.email_address]);
   if(check.rowCount)throw fail(409,"Email already registered");
   const hash=await argon2.hash(password,{type:argon2.argon2id});
-  const q=await client.query("INSERT INTO s360_users(login,password_hash,role,display_name,must_change_password,temporary_password_expires_at) VALUES($1,$2,'ambassador',$3,true,now()+interval '7 days') RETURNING id",[loginId.toLowerCase(),hash,name]);
+  const q=await client.query("INSERT INTO s360_users(login,password_hash,role,display_name,must_change_password,temporary_password_expires_at,role_profile_id) VALUES($1,$2,'ambassador',$3,true,now()+interval '7 days',$4) RETURNING id",[loginId.toLowerCase(),hash,name,roleProfile.id]);
   const uid=q.rows[0].id;
   const a=await client.query(`INSERT INTO s360_ambassadors
   (user_id,share_ambassador_id,employer,business_unit,brand,store,country,external_staff_id,manager_name,share_membership_id,email_address,employment_type)
@@ -250,7 +254,8 @@ async function handler(req,res){
     await pool.query("UPDATE s360_users SET last_login_at=now() WHERE id=$1",[user.id]);
     const token=randomBytes(32).toString("base64url");
     await pool.query("INSERT INTO s360_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '8 hours')",[sha(token),user.id]);
-    return json(res,200,{token,expiresInSeconds:sessionHours*3600,user:{id:user.id,login:user.login,display_name:user.display_name,role:user.role,must_change_password:user.must_change_password}},{"set-cookie":cookieHeader(token,sessionHours*3600)});
+    const rp=(await pool.query("SELECT p.id,p.name,p.permissions,p.is_system FROM s360_users u LEFT JOIN s360_role_profiles p ON p.id=u.role_profile_id WHERE u.id=$1",[user.id])).rows[0]||{};
+    return json(res,200,{token,expiresInSeconds:sessionHours*3600,user:{id:user.id,login:user.login,display_name:user.display_name,role:user.role,must_change_password:user.must_change_password,role_profile_id:rp.id,role_profile_name:rp.name,role_profile_system:rp.is_system??true,permissions:rp.permissions||roleBounds[user.role]}},{"set-cookie":cookieHeader(token,sessionHours*3600)});
   }
   if(path==="/api/auth/forgot-password"&&req.method==="POST"){
     const ip=req.socket.remoteAddress||"unknown",now=Date.now(),prior=passwordResetAttempts.get(ip)||{count:0,until:now+900000};
@@ -306,6 +311,8 @@ async function handler(req,res){
    return json(res,200,{ok:true});
   }
   const actor=await actorFrom(req);
+  if(!path.startsWith("/api/auth/")&&!path.startsWith("/api/rbac/"))enforceProfile(actor,path,req.method,fail);
+  if(await handleRoles({req,res,path,actor,pool,body,json,fail,audit,transaction}))return;
   if(path==="/api/auth/me"&&req.method==="GET")return json(res,200,{user:actor});
   if(path==="/api/uat/password-handovers"&&req.method==="GET"){
     if(!["admin","service"].includes(actor.role))throw fail(403,"Programme Lead or Admin only");
@@ -361,7 +368,7 @@ async function handler(req,res){
   }
   if(path==="/api/users"&&req.method==="GET"){
     if(actor.role!=="admin")throw fail(403,"Permission denied");
-    const q=await pool.query("SELECT id,login,role,status,display_name,identity_provider FROM s360_users ORDER BY created_at DESC LIMIT 500");
+    const q=await pool.query("SELECT id,login,role,role_profile_id,status,display_name,identity_provider FROM s360_users ORDER BY created_at DESC LIMIT 500");
     return json(res,200,{items:q.rows});
   }
   if(path==="/api/users"&&req.method==="POST"){
@@ -377,8 +384,9 @@ async function handler(req,res){
       if(!scopeColumns.every(k=>typeof scope[k]==="string"&&scope[k].trim()&&scope[k].length<=120))throw fail(400,"Each scope requires country, business_unit, brand and store");
     }
     return json(res,201,await transaction(async client=>{
+      const roleProfile=await profileFor(client,data.role_profile_id,role,fail);
       const hash=await argon2.hash(data.password,{type:argon2.argon2id});
-      const u=await client.query("INSERT INTO s360_users(login,password_hash,role,display_name,must_change_password,temporary_password_expires_at) VALUES($1,$2,$3,$4,true,now()+interval '7 days') RETURNING id",[login,hash,role,name]);
+      const u=await client.query("INSERT INTO s360_users(login,password_hash,role,display_name,must_change_password,temporary_password_expires_at,role_profile_id) VALUES($1,$2,$3,$4,true,now()+interval '7 days',$5) RETURNING id",[login,hash,role,name,roleProfile.id]);
       const uid=u.rows[0].id;
       for(const scope of scopes)await client.query(
         "INSERT INTO s360_user_scopes(user_id,country,business_unit,brand,store) VALUES($1,$2,$3,$4,$5)",
@@ -391,7 +399,7 @@ async function handler(req,res){
   const editUser=/^\/api\/users\/([a-f0-9-]{36})$/.exec(path);
   if(editUser&&req.method==="GET"){
     if(actor.role!=="admin")throw fail(403,"Admin only");
-    const q=await pool.query("SELECT id,login,role,status,display_name FROM s360_users WHERE id=$1",[editUser[1]]);
+    const q=await pool.query("SELECT id,login,role,role_profile_id,status,display_name FROM s360_users WHERE id=$1",[editUser[1]]);
     if(!q.rowCount)throw fail(404,"User not found");
     const scope=await pool.query("SELECT country,business_unit,brand,store FROM s360_user_scopes WHERE user_id=$1",[editUser[1]]);
     return json(res,200,{user:q.rows[0],scopes:scope.rows});
@@ -409,7 +417,8 @@ async function handler(req,res){
     const scopes=role==="service"?[{country:"*",business_unit:"SHARE",brand:"SHARE",store:"*"}]:(Array.isArray(data.scopes)?data.scopes:[]);
     if(scopes.length<1||scopes.length>20||scopes.some(x=>!scopeColumns.every(k=>typeof x[k]==="string"&&x[k].trim().length>0&&x[k].length<=120)))throw fail(400,"One or more valid organisation scopes are required");
     await transaction(async client=>{
-      await client.query("UPDATE s360_users SET display_name=$1,role=$2,status=$3,updated_at=now() WHERE id=$4",[name,role,status,editUser[1]]);
+      const roleProfile=await profileFor(client,data.role_profile_id||q.rows[0].role_profile_id,role,fail);
+      await client.query("UPDATE s360_users SET display_name=$1,role=$2,status=$3,role_profile_id=$5,updated_at=now() WHERE id=$4",[name,role,status,editUser[1],roleProfile.id]);
       await client.query("DELETE FROM s360_user_scopes WHERE user_id=$1",[editUser[1]]);
       for(const x of scopes)await client.query("INSERT INTO s360_user_scopes(user_id,country,business_unit,brand,store) VALUES($1,$2,$3,$4,$5)",
         [editUser[1],...scopeColumns.map(k=>x[k].trim())]);
