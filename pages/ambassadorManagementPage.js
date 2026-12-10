@@ -1,5 +1,5 @@
 import {apiRequest} from "../services/apiAuthClient.js";
-import {renderRoleAssignmentSelect} from "../services/roleManagementService.js";
+import {renderRoleAssignmentSelect,getRoleProfiles} from "../services/roleManagementService.js";
 import {getAmbassadorRequests,getAmbassadorRequestError,renderUatRecoveryPanel} from "../services/ambassadorRequestsService.js";
 
 let ambassadors=[];
@@ -99,6 +99,11 @@ export async function editAmbassador(id){
    if(next===null)return;
    data[field]=next.trim();
  }
+ const profiles=getRoleProfiles().filter(p=>p.base_role==="ambassador");
+ const selected=prompt("Assigned role: "+profiles.map((p,i)=>(i+1)+". "+p.name).join(" | ")+"\nEnter role number",String(Math.max(0,profiles.findIndex(p=>p.id===a.role_profile_id))+1));
+ if(selected===null)return;
+ const profile=profiles[Number(selected)-1];if(!profile){alert("Choose a valid role number");return;}
+ data.role_profile_id=profile.id;
  try{
    await apiRequest("/api/ambassadors/"+encodeURIComponent(id),{method:"PATCH",body:data});
    await loadAmbassadorManagement();
