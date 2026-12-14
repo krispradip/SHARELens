@@ -19,6 +19,21 @@ export async function loadAmbassadorRequests(){
 let preview=null,lifecycleNotice="",bulkNotice="";
 
 let handoverItems=[];
+export function getPendingHandoverForUser(userId){
+ return handoverItems.find(item=>item.user_id===userId)||null;
+}
+function syncUatRecoveryButtons(){
+ document.querySelectorAll("[data-s360-user-reveal]").forEach(button=>{
+   const pending=getPendingHandoverForUser(button.dataset.s360UserReveal);
+   button.disabled=!pending;
+   button.title=pending?"Reveal this user's pending temporary password once":"No pending temporary password for this user";
+ });
+}
+export async function revealUserTempPassword(userId){
+ const item=getPendingHandoverForUser(userId);
+ if(!item){alert("No pending temporary password for this user. Ask them to use Forgot Password or use Reset password.");return;}
+ await revealUatRecovery(item.id);
+}
 export function renderUatRecoveryPanel(){
  const safe=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
  return '<section class="dashboard-card v12-management-panel" id="s360-uat-recovery-panel">'+
@@ -45,7 +60,8 @@ export async function loadUatRecovery(){
    button.type="button";button.textContent="Reveal & Copy Once";button.onclick=()=>revealUatRecovery(item.id);td.append(button);tr.append(td);rows.append(tr);
   }
   if(status)status.textContent=data.delivery_mode==="manual"?handoverItems.length+" pending credential handover(s). Use Reveal & Copy Once.":"Email delivery mode is active; no manual password reveal.";
- }catch(e){if(status)status.textContent=e.message||"Unable to load recovery requests";}
+  syncUatRecoveryButtons();
+ }catch(e){handoverItems=[];syncUatRecoveryButtons();if(status)status.textContent=e.message||"Unable to load recovery requests";}
 }
 export async function revealUatRecovery(id){
  const item=handoverItems.find(x=>x.id===id);if(!item)return;
