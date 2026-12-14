@@ -26,7 +26,7 @@ export function renderUatRecoveryPanel(){
  '<p>Forgot Password, onboarding and Admin resets create credential handovers. Programme Lead or Admin can reveal and copy a temporary password once. No manual password entry.</p>'+
  '<button type="button" class="small-button" onclick="s360LoadUatRecovery()">Refresh Recovery Requests</button>'+
  '<p id="s360-uat-recovery-status" role="status"></p>'+
- '<div style="overflow-x:auto"><table class="s360-management-table"><thead><tr><th>Ambassador</th><th>Login ID</th><th>Requested</th><th>Action</th></tr></thead><tbody id="s360-uat-recovery-rows">'+
+ '<div style="overflow-x:auto"><table class="s360-management-table"><thead><tr><th>User</th><th>Login ID</th><th>Requested</th><th>Action</th></tr></thead><tbody id="s360-uat-recovery-rows">'+
  '<tr><td colspan="4">Loading requests...</td></tr></tbody></table></div></section>';
 }
 export async function loadUatRecovery(){
@@ -36,23 +36,25 @@ export async function loadUatRecovery(){
   const data=await apiRequest("/api/uat/password-handovers");handoverItems=data.items||[];
   rows.replaceChildren();
   if(!handoverItems.length){const tr=document.createElement("tr"),td=document.createElement("td");
-    td.colSpan=4;td.textContent="No outstanding password recovery requests.";tr.append(td);rows.append(tr);}
+    td.colSpan=4;td.textContent=data.delivery_mode==="email"?"Email delivery is configured; manual credential reveal is unavailable.":"No pending temporary passwords. Submit Forgot Password, or create/reset an account.";tr.append(td);rows.append(tr);}
   for(const item of handoverItems){
    const tr=document.createElement("tr");
    for(const value of [item.display_name,item.login,new Date(item.requested_at).toLocaleString()]){
      const td=document.createElement("td");td.textContent=value||"";tr.append(td);}
    const td=document.createElement("td"),button=document.createElement("button");
-   button.type="button";button.textContent="Reveal Once";button.onclick=()=>revealUatRecovery(item.id);td.append(button);tr.append(td);rows.append(tr);
+   button.type="button";button.textContent="Reveal & Copy Once";button.onclick=()=>revealUatRecovery(item.id);td.append(button);tr.append(td);rows.append(tr);
   }
-  if(status)status.textContent="";
+  if(status)status.textContent=data.delivery_mode==="manual"?handoverItems.length+" pending credential handover(s). Use Reveal & Copy Once.":"Email delivery mode is active; no manual password reveal.";
  }catch(e){if(status)status.textContent=e.message||"Unable to load recovery requests";}
 }
 export async function revealUatRecovery(id){
  const item=handoverItems.find(x=>x.id===id);if(!item)return;
  if(!confirm("Reveal this generated temporary password once? It will be removed from the recovery queue."))return;
  const status=document.getElementById("s360-uat-recovery-status");
+ if(status)status.textContent="Retrieving secure one-time handover...";
  try{
   const result=await apiRequest("/api/uat/password-handovers/"+encodeURIComponent(id)+"/reveal",{method:"POST"});
+  if(!result.temporary_password)throw Error("The server did not return a temporary password; contact Platform Admin.");
   showUatCredentials([{email:result.email,login:result.login,password:result.temporary_password}]);
   handoverItems=handoverItems.filter(x=>x.id!==id);
   await loadUatRecovery();
@@ -79,8 +81,8 @@ function showUatCredentials(records){
  notice.textContent="Copy these credentials securely now. Passwords cannot be viewed again after closing. Temporary passwords expire in 7 days and must be changed on first login.";
  panel.append(notice);
  const field=document.createElement("textarea");
- field.readOnly=true;field.setAttribute("aria-label","Generated Ambassador login credentials");
- field.value=["Email,SHARE Ambassador Login ID,Temporary Password",...records.map(x=>[x.email||"",x.login,x.password].map(v=>'"'+String(v).replaceAll('"','""')+'"').join(","))].join("\n");
+ field.readOnly=true;field.setAttribute("aria-label","Generated user login credentials");
+ field.value=["Email,Login ID,Temporary Password",...records.map(x=>[x.email||"",x.login,x.password].map(v=>'"'+String(v).replaceAll('"','""')+'"').join(","))].join("\n");
  Object.assign(field.style,{width:"100%",height:"180px",fontFamily:"monospace",padding:"12px",boxSizing:"border-box"});
  panel.append(field);
  const actions=document.createElement("div");Object.assign(actions.style,{display:"flex",gap:"12px",marginTop:"16px"});
