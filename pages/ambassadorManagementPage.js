@@ -1,6 +1,6 @@
 import {apiRequest} from "../services/apiAuthClient.js";
 import {renderRoleAssignmentSelect,getRoleProfiles} from "../services/roleManagementService.js";
-import {getAmbassadorRequests,getAmbassadorRequestError,renderUatRecoveryPanel} from "../services/ambassadorRequestsService.js";
+import {getAmbassadorRequests,getAmbassadorRequestError,renderUatRecoveryPanel,getPendingHandoverForUser} from "../services/ambassadorRequestsService.js";
 
 let ambassadors=[];
 let loading=false;
@@ -58,7 +58,7 @@ export function renderAmbassadorManagementPage(){
       <p id="s360-ambassador-message" role="status">${safe(errorMessage || (loading?"Loading...":ambassadors.length+" record(s) within your access scope"))}</p>
       <div style="overflow-x:auto"><table class="s360-management-table"><thead><tr><th>Name</th><th>Login ID</th><th>SHARE Membership ID</th><th>Email</th><th>Employer</th><th>Store</th><th>Assigned Role</th><th>Status</th><th>Action</th></tr></thead>
       <tbody>${ambassadors.filter(a=>ambassadorStatusFilter==="all"||ambassadorStatus(a)===ambassadorStatusFilter).map(a=>`<tr><td>${safe(a.display_name)}</td><td>${safe(a.login||a.share_ambassador_id)}</td><td>${safe(a.share_membership_id||"Not provided")}</td><td>${safe(a.email_address||"Not provided")}</td><td>${safe(a.employer)}</td><td>${safe(a.store)}</td><td>${safe(getRoleProfiles().find(p=>p.id===a.role_profile_id)?.name||"Ambassador")}</td><td>${safe(ambassadorStatus(a))}</td>
-      <td><button type="button" onclick="s360EditAmbassador('${safe(a.id)}')">Edit</button> <button type="button" onclick="s360ResetAmbassadorPassword('${safe(a.user_id)}')">Reset password</button> <button type="button" onclick="changeAmbassadorStatus('${safe(a.id)}','${a.status==="active"?"deactivate":"activate"}')">${a.status==="active"?"Deactivate":"Activate"}</button></td></tr>`).join("")}</tbody></table></div>
+      <td><button type="button" onclick="s360EditAmbassador('${safe(a.id)}')">Edit</button> <button type="button" onclick="s360ResetAmbassadorPassword('${safe(a.user_id)}')">Reset password</button> <button type="button" data-s360-user-reveal="${safe(a.user_id)}" onclick="s360RevealUserTempPassword('${safe(a.user_id)}')" ${getPendingHandoverForUser(a.user_id)?"":"disabled"} title="${getPendingHandoverForUser(a.user_id)?"Reveal pending temporary password once":"No pending temporary password"}">Reveal Temp Password</button> <button type="button" onclick="changeAmbassadorStatus('${safe(a.id)}','${a.status==="active"?"deactivate":"activate"}')">${a.status==="active"?"Deactivate":"Activate"}</button></td></tr>`).join("")}</tbody></table></div>
     </section>`;
 }
 export async function loadAmbassadorManagement(){
