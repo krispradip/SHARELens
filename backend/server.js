@@ -289,10 +289,10 @@ async function handler(req,res){
     const generic={ok:true,message:"If this account exists, recovery has been requested."};
     if(!identifier)return json(res,200,generic);
     const q=await pool.query(`SELECT u.id,u.login,u.role,u.display_name,
-      COALESCE(a.email_address,CASE WHEN position('@' in u.login)>0 THEN u.login ELSE NULL END) AS email_address
+      COALESCE(a.email_address,u.email_address,CASE WHEN position('@' in u.login)>0 THEN u.login ELSE NULL END) AS email_address
       FROM s360_users u LEFT JOIN s360_ambassadors a ON a.user_id=u.id
       WHERE u.status='active' AND u.identity_provider='local' AND
-      (lower(u.login)=$1 OR lower(a.email_address)=$1) LIMIT 1`,[identifier]);
+      (lower(u.login)=$1 OR lower(a.email_address)=$1 OR lower(u.email_address)=$1) LIMIT 1`,[identifier]);
     if(!q.rowCount)return json(res,200,generic);
     const user=q.rows[0];
     if(emailReady()){
@@ -342,7 +342,7 @@ async function handler(req,res){
   if(path==="/api/uat/password-handovers"&&req.method==="GET"){
     if(!["admin","service"].includes(actor.role))throw fail(403,"Programme Lead or Admin only");
     if(!canExposeUatPassword())return json(res,200,{items:[]});
-    const q=await pool.query(`SELECT h.id,h.requested_at,h.expires_at,u.display_name,u.login,a.email_address
+    const q=await pool.query(`SELECT h.id,h.requested_at,h.expires_at,u.display_name,u.login,COALESCE(a.email_address,u.email_address) AS email_address
       FROM s360_uat_credential_handover h JOIN s360_users u ON u.id=h.user_id
       LEFT JOIN s360_ambassadors a ON a.user_id=u.id
       WHERE h.viewed_at IS NULL AND h.expires_at>now() AND ($1='admin' OR u.role='ambassador') ORDER BY h.requested_at DESC LIMIT 100`,[actor.role]);
@@ -354,7 +354,7 @@ async function handler(req,res){
     const id=path.split("/")[4];
     if(!/^[a-f0-9-]{36}$/.test(id))throw fail(400,"Invalid recovery reference");
     const result=await transaction(async client=>{
-      const q=await client.query(`SELECT h.id,h.user_id,h.credential_encrypted,u.login,u.role,a.email_address
+      const q=await client.query(`SELECT h.id,h.user_id,h.credential_encrypted,u.login,u.role,COALESCE(a.email_address,u.email_address) AS email_address
         FROM s360_uat_credential_handover h JOIN s360_users u ON u.id=h.user_id
         LEFT JOIN s360_ambassadors a ON a.user_id=u.id
         WHERE h.id=$1 AND h.viewed_at IS NULL AND h.expires_at>now() FOR UPDATE OF h`,[id]);
@@ -462,9 +462,9 @@ async function handler(req,res){
   if(path==="/api/users/reset-password"&&req.method==="POST"){
    if(!["admin","service"].includes(actor.role))throw fail(403,"Programme Lead or Admin required");
 
-   const data=await body(req),row=await pool.query(`SELECT u.id,u.login,u.role,u.display_name,a.email_address FROM s360_users u
+   const data=await body(req),row=await pool.query(`SELECT u.id,u.login,u.role,u.display_name,COALESCE(a.email_address,u.email_address) AS email_address FROM s360_users u
       LEFT JOIN s360_ambassadors a ON a.user_id=u.id WHERE u.id=$1 OR a.id=$1`,[data.user_id||data.ambassador_id]);
-   if(!row.rowCount)throw fail(404,"Ambassador not found");
+   if(!row.rowCount)throw fail(404,"User not found");
    const person=row.rows[0];
    if(actor.role==="service"&&person.role!=="ambassador")throw fail(403,"Programme Leads may reset Ambassador accounts only");
    if(canExposeUatPassword()){
