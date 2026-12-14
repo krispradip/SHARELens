@@ -341,12 +341,12 @@ async function handler(req,res){
   if(path==="/api/auth/me"&&req.method==="GET")return json(res,200,{user:actor});
   if(path==="/api/uat/password-handovers"&&req.method==="GET"){
     if(!["admin","service"].includes(actor.role))throw fail(403,"Programme Lead or Admin only");
-    if(!canExposeUatPassword())return json(res,200,{items:[]});
+    if(!canExposeUatPassword())return json(res,200,{items:[],delivery_mode:"email"});
     const q=await pool.query(`SELECT h.id,h.requested_at,h.expires_at,u.display_name,u.login,COALESCE(a.email_address,u.email_address) AS email_address
       FROM s360_uat_credential_handover h JOIN s360_users u ON u.id=h.user_id
       LEFT JOIN s360_ambassadors a ON a.user_id=u.id
       WHERE h.viewed_at IS NULL AND h.expires_at>now() AND ($1='admin' OR u.role='ambassador') ORDER BY h.requested_at DESC LIMIT 100`,[actor.role]);
-    return json(res,200,{items:q.rows});
+    return json(res,200,{items:q.rows,delivery_mode:"manual"});
   }
   if(path.startsWith("/api/uat/password-handovers/")&&path.endsWith("/reveal")&&req.method==="POST"){
     if(!["admin","service"].includes(actor.role))throw fail(403,"Programme Lead or Admin only");
