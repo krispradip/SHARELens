@@ -1,6 +1,6 @@
 import {apiRequest} from "../services/apiAuthClient.js";
 import {getRoleProfiles,renderRoleAssignmentSelect,renderRoleProfileOptions} from "../services/roleManagementService.js";
-import {renderUatRecoveryPanel,loadUatRecovery} from "../services/ambassadorRequestsService.js";
+import {renderUatRecoveryPanel,loadUatRecovery,getPendingHandoverForUser} from "../services/ambassadorRequestsService.js";
 let users=[],message="Open this page to manage accounts.";
 const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
 export function renderUserManagementPage(){
@@ -59,7 +59,7 @@ export function renderUserManagementPage(){
   ${renderUatRecoveryPanel()}
   <section class="dashboard-card" style="margin-top:18px"><h3>Existing Users</h3><p id="s360-users-message" role="status">${esc(message)}</p>
    <div style="overflow-x:auto"><table class="s360-management-table"><thead><tr><th>Name</th><th>Email</th><th>Login</th><th>Role</th><th>Status</th><th>Reset</th></tr></thead><tbody>
-   ${users.map(u=>`<tr><td>${esc(u.display_name)}</td><td>${esc(u.email_address||"Not provided")}</td><td>${esc(u.login)}</td><td>${esc(getRoleProfiles().find(p=>p.id===u.role_profile_id)?.name||u.role)}</td><td>${esc(u.status)}</td><td><button onclick="s360EditLead('${esc(u.id)}')">Edit</button> <button onclick="resetLeadPassword('${esc(u.id)}')">Reset password</button></td></tr>`).join("")}</tbody></table></div>
+   ${users.map(u=>`<tr><td>${esc(u.display_name)}</td><td>${esc(u.email_address||"Not provided")}</td><td>${esc(u.login)}</td><td>${esc(getRoleProfiles().find(p=>p.id===u.role_profile_id)?.name||u.role)}</td><td>${esc(u.status)}</td><td><button onclick="s360EditLead('${esc(u.id)}')">Edit</button> <button onclick="resetLeadPassword('${esc(u.id)}')">Reset password</button> <button type="button" data-s360-user-reveal="${esc(u.id)}" onclick="s360RevealUserTempPassword('${esc(u.id)}')" ${getPendingHandoverForUser(u.id)?"":"disabled"} title="${getPendingHandoverForUser(u.id)?"Reveal pending temporary password once":"No pending temporary password"}">Reveal Temp Password</button></td></tr>`).join("")}</tbody></table></div>
   </section>`;
 }
 export async function loadUserManagement(){
